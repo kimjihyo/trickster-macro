@@ -1,6 +1,6 @@
 # 자동 드릴
 
-↑ [AGENTS](../AGENTS.md) · 관련: [architecture](architecture.md) · [loot](loot.md) · [hunt](hunt.md) · [game-memory](game-memory.md) · [input-and-safety](input-and-safety.md)
+↑ [AGENTS](../AGENTS.md) · 관련: [drill-swap](drill-swap.md) · [architecture](architecture.md) · [loot](loot.md) · [hunt](hunt.md) · [game-memory](game-memory.md) · [input-and-safety](input-and-safety.md)
 
 ## 흐름 (`Engine.tick`, `engine.py`)
 1. 맵이 바뀌면 경로를 다시 준비하고 계속합니다. 포탈 근처나 순회 영역 밖이면 `return_to_route`로 돌아옵니다.
@@ -9,8 +9,13 @@
 4. 드릴이 끝나면 `LootCollector`로 드롭을 줍습니다. → [loot](loot.md)
 5. 다음 순회 지점(`Terrain.route`, 지그재그)까지 경로를 찾아 화면 안의 안전한 지점을 클릭합니다.
 
+## 기록
+`Engine.trace` → `drill-events.jsonl`. 드릴 클릭마다 결과가 하나씩 남습니다. `drill_done`(게이지 여부), `defer`(사유), `loot_walk`, `mode_tap`(D키 사유)입니다. 드릴 모드에서 클릭했는데 게이지 없이 대기로 돌아오면(`no_gauge`) 엔진은 완료로 셉니다. 이 경우 `helper.log`에도 남고, 개수는 `status.json`의 `drill_no_gauge_requests`에 쌓입니다. "드릴 없이 짧게 움직임" 같은 신고는 이 기록으로 줍기 이동인지, 게이지 없는 요청인지, 보류인지 구분합니다.
+
 ## 실수하기 쉬운 부분
 - **고아 요청**: 방어 시작, 일시정지, 재시도는 `pending`을 지웁니다. 이때 게임은 phase 1을 계속 보고할 수 있습니다. 드릴 모드가 꺼져 있으면 즉시, 켜져 있으면 캐릭터가 1초간 멈춰 있을 때 phase 0으로 봅니다. 이 처리가 없으면 영원히 기다립니다. (`orphan_request`, 회귀 테스트 `test_resume_and_loot_regressions.py`)
+- **남은 게이지 phase**: 게이지 중에 맞아서 드릴이 끊기면, 클라이언트가 phase 6 같은 값을 계속 보고할 수 있습니다(드릴 모드 꺼짐, 게이지 안 보임). `workflow.stale_gauge`가 이 상태를 0으로 봅니다. 이 처리가 없으면 엔진이 게이지 중이라고 보고 마우스를 계속 누릅니다. 드릴 모드가 꺼진 상태라 캐릭터가 커서 쪽으로 걸어가거나, 그 자리에 서서 맞기만 하고 다시 드릴하지 않습니다(2026-12-06 로그, 회귀 테스트 `StaleGaugeAfterHitTests`).
+- 내구도가 0이 되면 인벤토리에서 자동 교체합니다. → [drill-swap](drill-swap.md)
 - **방어 블랙리스트**: 사냥 쪽에서 포기한 몬스터는 `DrillDefense.blacklist`에 20초 동안 남습니다. 방어가 끝날 때마다 지워지면 같은 몬스터 때문에 드릴이 다시 멈춥니다.
 - `DrillModeGuard`는 D키를 누른 뒤 실제로 모드가 바뀌었는지 확인합니다. D는 캐릭터의 `actor_phase`가 0/1일 때만 먹힙니다.
 - 클릭은 `Mouse.allowed_click`이 포탈을 가로지르지 않는지 확인한 뒤에만 나갑니다. → [input-and-safety](input-and-safety.md)

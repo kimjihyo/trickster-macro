@@ -21,6 +21,7 @@
 | NPC, 펫, 다른 플레이어 | `Game.other_actors` (`other_characters`는 펫을 뺀 발 위치) | kind 3/9/11을 뺀 나머지 전부 |
 | HP/MP, 퀵슬롯 | `game/player.py` | `actor+0x1C4`, `root+0x570 → +0x1BEC` |
 | 스킬, 버프 | `game/skills.py` | `actor+0x6680`, `actor+0x404` |
+| 인벤토리 창, 칸, 아이템 레벨 | `game/inventory.py` `read_inventory` | `root+0x570 → +0x1BFC → +0x4C8` → [drill-swap](drill-swap.md) |
 | 크레이지 보너스 | `Game.crazy_status` | `root+0x570 → +0x1C98` |
 
 ## 액터 종류 (`actor+0x3A`, RTTI 클래스로 확인)

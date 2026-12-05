@@ -217,6 +217,46 @@ class Mouse:
         self.button(False)
         return True
 
+    def click_ui(self, point, bounds, state, *, double=False):
+        """Click a game UI window (inventory) at a render-pixel ``point``.
+
+        World clicks go through ``safe_point``, which excludes UI; this is the
+        one path for UI clicks. The point must lie inside ``bounds`` (x, y,
+        width, height of the window read from memory, 4 px margin) and on
+        screen, the game must be in front and no other window may cover it.
+        """
+        x, y = point
+        left, top, width, height = bounds
+        rw, rh = state["render"]
+        if not (
+            left + 4 <= x <= left + width - 4
+            and top + 4 <= y <= top + height - 4
+            and 0 <= x < rw
+            and 0 <= y < rh
+        ):
+            self.last_refusal = dict(reason="UI 창 밖의 지점", point=tuple(point), time=time.time())
+            return False
+        if not self.foreground():
+            raise PermissionError("게임이 전경 창이 아닙니다.")
+        cx, cy = state["camera"]
+        screen = self.screen_point((cx + x, cy + y), state)
+        if self.covered(screen):
+            self.last_refusal = dict(reason="다른 창에 가려진 UI 지점", point=tuple(point), time=time.time())
+            return False
+        self.button(False)
+        if not u.SetCursorPos(*screen):
+            raise c.WinError(c.get_last_error())
+        time.sleep(0.03)
+        for press in range(2 if double else 1):
+            if press:
+                time.sleep(0.06)
+            self.button(True)
+            try:
+                time.sleep(0.045)
+            finally:
+                self.button(False)
+        return True
+
     def cancel_skill(self, state):
         # Right-click cancels ground targeting in this client (user confirmed).
         # Keep it over the same HUD-safe world area used for every other click.
