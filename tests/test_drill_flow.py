@@ -63,6 +63,9 @@ class Game:
     def portal_regions(self, state):
         return ()
 
+    def inventory(self, root):
+        raise RuntimeError("테스트용 게임에는 인벤토리가 없습니다")
+
 
 class DrillFlow(unittest.TestCase):
     def make(self):

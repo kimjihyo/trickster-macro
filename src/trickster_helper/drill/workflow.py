@@ -78,8 +78,26 @@ def request_completed(pending, state, now):
     return bool(pending.get("seen_request") or (before is not None and after is not None and after < before))
 
 
+def stale_gauge(state):
+    """Gauge phase left behind after the drill was interrupted (e.g. a hit).
+
+    A real gauge keeps drill mode on; the crazy bonus is the only gauge that
+    runs hidden. With drill mode off, no visible gauge and no bonus, the
+    client's phase 2-6 is a leftover and must not be gauged (holding the
+    mouse with drill mode off walks the character toward the cursor).
+    """
+    return (
+        2 <= state["phase"] <= 6
+        and not state["drill_mode"]
+        and not state.get("gauge_visible", False)
+        and not state.get("crazy_active", False)
+    )
+
+
 def workflow_phase(state, pending, was_active):
     phase = state["phase"]
+    if stale_gauge(state):
+        return 0
     if (
         phase in (7, 8)
         and state.get("life") == 0

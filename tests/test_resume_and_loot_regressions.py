@@ -110,3 +110,47 @@ class DefenseBlacklistTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StaleGaugeAfterHitTests(unittest.TestCase):
+    """Live log 2026-12-06 03:41: a hit during a gauge (phase 5, actor_phase 11)
+    left the client reporting phase 6 with drill mode off and no gauge. The
+    engine kept pressing the mouse as if gauging, so the character walked
+    toward the cursor (or stood and took hits) and never drilled again."""
+
+    def make(self):
+        case = DrillFlow()
+        e = case.make()
+        e.pending = None
+        e.was_active = False
+        case.state.update(
+            phase=6,
+            drill_mode=False,
+            gauge_visible=False,
+            crazy_active=False,
+            actor_phase=0,
+            pressure=113.07,
+            band=80,
+            position=(692, 1560),
+            camera=(692 - 512, 1560 - 384),
+        )
+        return case, e
+
+    def test_stale_gauge_phase_never_holds_the_mouse_and_restores_drill_mode(self):
+        case, e = self.make()
+        presses = []
+        e.mouse.button = lambda down: presses.append(down)
+        for t in (10, 10.2, 10.4, 10.6, 10.8):
+            case.tick(e, t)
+        self.assertNotIn(True, presses)
+        self.assertIn(0x44, e.mouse.keys)  # D: drill mode back on
+
+    def test_stale_gauge_is_idle_in_workflow(self):
+        from trickster_helper.drill.workflow import workflow_phase
+
+        state = dict(phase=6, drill_mode=False, gauge_visible=False, crazy_active=False, actor_phase=0)
+        self.assertEqual(workflow_phase(state, None, False), 0)
+        # a real gauge keeps drill mode on; the crazy bonus hides the gauge
+        self.assertEqual(workflow_phase(dict(state, drill_mode=True), None, False), 6)
+        self.assertEqual(workflow_phase(dict(state, crazy_active=True), None, False), 6)
+        self.assertEqual(workflow_phase(dict(state, gauge_visible=True), None, False), 6)

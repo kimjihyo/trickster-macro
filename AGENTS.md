@@ -17,7 +17,7 @@
 | 자동 드릴 (게이지, phase, 방어, 포탈) | [drill](docs/drill.md) | `engine.py`, `drill/`, `navigation/` |
 | 자동 사냥 (대상 선택, 스킬, 설정) | [hunt](docs/hunt.md) | `hunt/` |
 | 아이템 줍기 | [loot](docs/loot.md) | `loot.py` |
-| 드릴 자동 교체 (진행 중) | [drill-swap](docs/drill-swap.md) | `tools/calibrate_inventory.py`, `tools/inspect_items.py` |
+| 드릴 자동 교체 (인벤토리) | [drill-swap](docs/drill-swap.md) | `drill/swap.py`, `game/inventory.py`, `tools/try_drill_swap.py` |
 | 입력, ESC 정지, 수동 입력 감지 | [input-and-safety](docs/input-and-safety.md) | `win32/input.py`, `input_guard.py` |
 | 로그와 버그 리포트 | [logging](docs/logging.md) | `logs.py`, `paths.py` |
 | 테스트와 가짜 객체 | [testing](docs/testing.md) | `tests/` |

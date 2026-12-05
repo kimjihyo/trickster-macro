@@ -15,6 +15,8 @@ import traceback
 from collections import deque
 
 from trickster_helper.drill.defense import DrillDefense, DrillHealth
+from trickster_helper.drill.swap import WAIT_TEXT as SWAP_WAIT_TEXT
+from trickster_helper.drill.swap import DrillSwap
 from trickster_helper.drill.workflow import (
     CompletionRate,
     DrillModeGuard,
@@ -22,6 +24,7 @@ from trickster_helper.drill.workflow import (
     instant_completed,
     instant_mode,
     request_completed,
+    stale_gauge,
     workflow_phase,
 )
 from trickster_helper.game.actors import monsters
@@ -117,6 +120,11 @@ class Engine:
         self.orphan_request_since = None
         self.defense = DrillDefense(self)
         self.drill_health = DrillHealth()
+        self.drill_swap = DrillSwap(self)
+
+    @property
+    def drill_swaps(self):
+        return self.drill_swap.swaps
 
     def scan_items(self, state, now):
         if now >= self.items_cache_at:
@@ -270,6 +278,7 @@ class Engine:
         self.running = False
         self.pending = None
         self.loot = None
+        self.drill_swap.reset()
         self.mode_guard.reset()
         self.mouse.button(False)
         self.controller.held = False
@@ -465,6 +474,7 @@ class Engine:
         else:
             self.defense = DrillDefense(self)
             self.drill_health = DrillHealth()
+            self.drill_swap = DrillSwap(self)
         self.completion_rate.start(time.monotonic(), self.trial_start)
         self.notify("3회 시범 실행 중" if trial else "전체 지도 순회 중")
 
@@ -562,7 +572,7 @@ class Engine:
                 self.wait_or_pause("게임 창 활성화 대기")
                 return
             if now < self.retry_at:
-                if self.wait_reason in ("드릴 수명이 없어 교체 대기 중", "드릴 장착 대기 중") and (
+                if self.wait_reason.startswith((SWAP_WAIT_TEXT, "드릴 장착 대기 중")) and (
                     state["world"],
                     state["map_index"],
                 ) == (self.world, self.map_index):
@@ -604,6 +614,9 @@ class Engine:
             self.hunter.tick(state, now)
             return
         if self.drill_health.check(self, state, now):
+            return
+        if self.drill_swap.active:
+            self.drill_swap.tick(state, now)
             return
         try:
             self.refresh_drill_portals(state, now)
@@ -652,7 +665,7 @@ class Engine:
                 return
         if self.defense.stage != "idle" or state["phase"] != 0:
             defense_state = dict(state)
-            if state["phase"] in (7, 8) and not state.get("gauge_visible", False):
+            if (state["phase"] in (7, 8) and not state.get("gauge_visible", False)) or stale_gauge(state):
                 defense_state["phase"] = 0
             if self.defense.tick(defense_state, now, allow_start=True):
                 return
@@ -788,7 +801,8 @@ class Engine:
         if now < self.ready_at:
             return
         if state["life"] is not None and state["life"] <= 0:
-            self.wait_or_pause("드릴 수명이 없어 교체 대기 중")
+            if not self.drill_swap.start(state, now):
+                self.wait_or_pause(self.drill_swap.message)
             return
         if not state["drill_equipped"]:
             self.wait_or_pause("드릴 장착 대기 중")
@@ -1096,6 +1110,9 @@ class Engine:
             "drill_health_events": list(self.drill_health.events),
             "drill_health_error": self.drill_health.error,
             "drill_wait_reason": self.wait_reason,
+            "drill_swap": dict(
+                stage=self.drill_swap.stage, swaps=self.drill_swap.swaps, last=self.drill_swap.last
+            ),
             "drill_portal_escape": self.portal_escape["waypoint"] if self.portal_escape else None,
             "last_mouse_event": guard.last_mouse_event if guard else {},
             "overlay": self.overlay_info,

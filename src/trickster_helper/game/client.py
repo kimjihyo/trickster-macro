@@ -4,6 +4,7 @@ import math
 import struct
 
 from trickster_helper.game.actors import checked_bounds, ghost_selectable, scan_actor_table
+from trickster_helper.game.inventory import read_inventory
 from trickster_helper.game.player import decode_player_phase
 from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.win32.process import ProcessReader
@@ -53,6 +54,9 @@ class Game(ProcessReader):
             "drill_equipped": bool(equipped),
             "drill_swap_pending": bool(equipped and equipped != cached),
         }
+
+    def inventory(self, root):
+        return read_inventory(self, root)
 
     def other_actors(self, state):
         """Placed actors that must never be clicked: players, pets, NPCs, shops.

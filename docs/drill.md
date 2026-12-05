@@ -14,6 +14,8 @@
 
 ## 실수하기 쉬운 부분
 - **고아 요청**: 방어 시작, 일시정지, 재시도는 `pending`을 지웁니다. 이때 게임은 phase 1을 계속 보고할 수 있습니다. 드릴 모드가 꺼져 있으면 즉시, 켜져 있으면 캐릭터가 1초간 멈춰 있을 때 phase 0으로 봅니다. 이 처리가 없으면 영원히 기다립니다. (`orphan_request`, 회귀 테스트 `test_resume_and_loot_regressions.py`)
+- **남은 게이지 phase**: 게이지 중에 맞아서 드릴이 끊기면, 클라이언트가 phase 6 같은 값을 계속 보고할 수 있습니다(드릴 모드 꺼짐, 게이지 안 보임). `workflow.stale_gauge`가 이 상태를 0으로 봅니다. 이 처리가 없으면 엔진이 게이지 중이라고 보고 마우스를 계속 누릅니다. 드릴 모드가 꺼진 상태라 캐릭터가 커서 쪽으로 걸어가거나, 그 자리에 서서 맞기만 하고 다시 드릴하지 않습니다(2026-12-06 로그, 회귀 테스트 `StaleGaugeAfterHitTests`).
+- 내구도가 0이 되면 인벤토리에서 자동 교체합니다. → [drill-swap](drill-swap.md)
 - **방어 블랙리스트**: 사냥 쪽에서 포기한 몬스터는 `DrillDefense.blacklist`에 20초 동안 남습니다. 방어가 끝날 때마다 지워지면 같은 몬스터 때문에 드릴이 다시 멈춥니다.
 - `DrillModeGuard`는 D키를 누른 뒤 실제로 모드가 바뀌었는지 확인합니다. D는 캐릭터의 `actor_phase`가 0/1일 때만 먹힙니다.
 - 클릭은 `Mouse.allowed_click`이 포탈을 가로지르지 않는지 확인한 뒤에만 나갑니다. → [input-and-safety](input-and-safety.md)
