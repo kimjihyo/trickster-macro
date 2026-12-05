@@ -2,6 +2,7 @@
 import json,math,struct,time
 from collections import deque
 from pathlib import Path
+from trickster_paths import APP_DIR
 from trickster_hunt import Hunter,hotbar,monsters,living,vitals
 from trickster_hunt_planner import HuntPlanner
 
@@ -20,7 +21,7 @@ class DefenseEngine:
         else:setattr(self.parent,key,value)
 
 class DrillHealth:
-    death_log=Path(__file__).resolve().parent/'trickster_drill_deaths.jsonl'
+    death_log=APP_DIR/'trickster_drill_deaths.jsonl'
 
     def __init__(self):
         self.health={}

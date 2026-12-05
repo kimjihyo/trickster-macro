@@ -2,7 +2,8 @@
 import json,math,struct,time
 from pathlib import Path
 
-SETTINGS=Path(__file__).with_name('trickster_hunt_settings.json')
+from trickster_paths import APP_DIR
+SETTINGS=APP_DIR/'trickster_hunt_settings.json'
 DEFAULTS={'basic_attack':True,'prefer_weak':True,'hp_percent':60,'mp_percent':30,'mp_reserve_percent':20,'max_monster_hp':0,'skills':{}}
 KINDS={1:'passive',2:'attack',3:'buff'}
 CAST_MODES=('auto','target','instant','ground','self')

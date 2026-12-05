@@ -10,7 +10,8 @@ import hashlib,json,struct,sys,time,traceback
 from pathlib import Path
 import tkinter as tk
 
-HERE=Path(__file__).resolve().parent
+from trickster_paths import APP_DIR
+HERE=APP_DIR
 STATUS=HERE/'trickster_highlight_status.json'
 EXPECTED_IMAGE_SIZE=0x1959000
 ROOT_RVA=0xCF2C60

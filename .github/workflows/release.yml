@@ -1,0 +1,56 @@
+name: Build and release exe
+
+# Every merge (push) to main builds TricksterHelper.exe and publishes it
+# as a GitHub Release. Day-to-day work happens on develop.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-main
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+
+      - name: Install PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: Run unit tests
+        working-directory: work
+        run: >
+          python -m unittest
+          test_drill_defense test_drill_flow test_hunt test_hunt_area
+          test_hunt_upgrade test_keymap test_resume_and_loot_regressions
+
+      - name: Build exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --windowed --uac-admin
+          --name TricksterHelper --paths outputs
+          outputs/trickster_drill_macro.py
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" dist/TricksterHelper.exe \
+            --target "$GITHUB_SHA" \
+            --title "TricksterHelper $tag" \
+            --generate-notes

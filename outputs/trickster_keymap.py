@@ -6,7 +6,8 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk,messagebox
 
-PATH=Path(__file__).with_name('trickster_keymap.json')
+from trickster_paths import APP_DIR
+PATH=APP_DIR/'trickster_keymap.json'
 RESERVED={0x0d,0x1b,0x79,0x7b}
 def keyname(vk):
     if 0x30<=vk<=0x39 or 0x41<=vk<=0x5a:return chr(vk)

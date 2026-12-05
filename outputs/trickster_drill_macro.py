@@ -20,7 +20,8 @@ from trickster_geometry import safe_point,clear_of_players,clear_of_monsters
 from trickster_loot import LootCollector,DropTracker,LootApproach,pickup_ground_safe,ground_outside_self
 from trickster_portal_escape import clear_walk,exit_waypoint,route_entry
 
-HERE=Path(__file__).resolve().parent
+from trickster_paths import APP_DIR
+HERE=APP_DIR
 LOG=HERE/'trickster_drill_macro_status.json'
 ULONG_PTR=c.c_size_t
 class MOUSEINPUT(c.Structure):

@@ -1,6 +1,7 @@
 """Read-only combat state and ordinary input for the analyzed client."""
 import math,struct,time,json
 from pathlib import Path
+from trickster_paths import LOG_DIR
 from collections import deque
 from trickster_hunt_control import ActionGate,MovementLatch,line_clear,AimPolicy
 from trickster_geometry import safe_point,clear_of_players,clear_of_monsters
@@ -131,7 +132,8 @@ class Hunter:
         if hasattr(self.e,'last_state') and (event.startswith('loot_') or event in ('kill','target_release','basic_attack','cast_key')):
             entry=dict(entry,position=self.e.last_state.get('position') if hasattr(self.e,'last_state') else None)
             try:
-                with (Path(__file__).resolve().parents[1]/'work/loot-events.jsonl').open('a',encoding='utf-8') as log:log.write(json.dumps(entry,ensure_ascii=False)+'\n')
+                LOG_DIR.mkdir(parents=True,exist_ok=True)
+                with (LOG_DIR/'loot-events.jsonl').open('a',encoding='utf-8') as log:log.write(json.dumps(entry,ensure_ascii=False)+'\n')
             except OSError:pass
     def read_active_buffs(self,state):
         try:
