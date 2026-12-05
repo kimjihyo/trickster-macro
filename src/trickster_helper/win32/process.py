@@ -61,5 +61,8 @@ class ProcessReader:
             raise c.WinError(c.get_last_error())
         return buf.raw[: got.value]
 
+    def pointer(self, address):
+        return struct.unpack("<I", self.read(address, 4))[0]
+
     def close(self):
         k.CloseHandle(self.handle)

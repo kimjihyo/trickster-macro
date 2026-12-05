@@ -40,9 +40,6 @@ class DetectorReader(ProcessReader):
         except OSError, ValueError, KeyError:
             pass
 
-    def pointer(self, address):
-        return struct.unpack("<I", self.read(address, 4))[0]
-
     def scan(self):
         needle = struct.pack("<I", self.base + DETECTOR_VTABLE_RVA)
         found = []
