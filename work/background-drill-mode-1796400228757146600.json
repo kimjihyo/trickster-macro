@@ -1,0 +1,72 @@
+{
+  "messages": [
+    512,
+    513,
+    514
+  ],
+  "keys": [],
+  "gauge": [
+    [
+      0,
+      0.0,
+      0.0,
+      496,
+      false
+    ],
+    [
+      1,
+      0.0,
+      0.0,
+      496,
+      false
+    ]
+  ],
+  "focus_held": true,
+  "start_life": 496,
+  "start_mode": true,
+  "start_position": [
+    1928,
+    1256
+  ],
+  "comparison": {
+    "camera": [
+      1280,
+      864
+    ],
+    "render": [
+      1024,
+      768
+    ],
+    "size": [
+      1024,
+      768
+    ],
+    "message_render": [
+      600,
+      392
+    ],
+    "physical_cursor_render": [
+      413,
+      537
+    ]
+  },
+  "drill_target": [
+    1880,
+    1256
+  ],
+  "path": [
+    [
+      1928,
+      1256
+    ],
+    [
+      1912,
+      1256
+    ],
+    [
+      1892,
+      1256
+    ]
+  ],
+  "error": "physical cursor changed"
+}

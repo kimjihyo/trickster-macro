@@ -1,0 +1,58 @@
+{
+  "messages": [
+    256,
+    257
+  ],
+  "keys": [
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false,
+    false
+  ],
+  "gauge": [],
+  "focus_held": true,
+  "start_life": 496,
+  "start_mode": false,
+  "start_position": [
+    1864,
+    984
+  ],
+  "gauge_result": "D did not enter drill mode",
+  "end_life": 496,
+  "end_position": [
+    1864,
+    984
+  ],
+  "final_mode": false
+}

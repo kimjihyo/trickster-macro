@@ -1,0 +1,31 @@
+{
+  "pid": 18636,
+  "admin": true,
+  "access_tests": [
+    {
+      "rights": "limited_query",
+      "success": true,
+      "winerror": 0
+    },
+    {
+      "rights": "query",
+      "success": true,
+      "winerror": 0
+    },
+    {
+      "rights": "read",
+      "success": true,
+      "winerror": 0
+    },
+    {
+      "rights": "query_and_read",
+      "success": true,
+      "winerror": 0
+    }
+  ],
+  "sample": {
+    "address": "0xf20000",
+    "bytes_read": 64,
+    "pe_header_confirmed": true
+  }
+}

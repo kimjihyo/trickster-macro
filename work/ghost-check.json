@@ -1,0 +1,48 @@
+{
+  "ghost_mode": 0,
+  "ghosts": [
+    {
+      "actor": 2565901388,
+      "id": 26131,
+      "position": [
+        1442,
+        1474
+      ],
+      "hp": 20370,
+      "max_hp": 20370,
+      "phase": 0,
+      "template": 16282,
+      "ghost": true,
+      "targetable": false
+    },
+    {
+      "actor": 2573323732,
+      "id": 12445,
+      "position": [
+        1432,
+        1000
+      ],
+      "hp": 20370,
+      "max_hp": 20370,
+      "phase": 0,
+      "template": 16282,
+      "ghost": true,
+      "targetable": false
+    },
+    {
+      "actor": 2680764140,
+      "id": 35040,
+      "position": [
+        1725,
+        824
+      ],
+      "hp": 20370,
+      "max_hp": 20370,
+      "phase": 0,
+      "template": 16282,
+      "ghost": true,
+      "targetable": false
+    }
+  ],
+  "targetable": 10
+}

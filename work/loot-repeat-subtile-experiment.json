@@ -1,0 +1,65 @@
+[
+  {
+    "run": 1,
+    "elapsed": 29.14,
+    "kills": 3,
+    "pickups": 0,
+    "z": 0,
+    "skipped": 1,
+    "stop": {
+      "message": "3마리 처치 및 자동 줍기 시범 완료. 오버레이에서 사냥 시작으로 계속합니다.",
+      "time": 1795851364.6366575,
+      "attempts": 3,
+      "position": [
+        2488,
+        1672
+      ],
+      "phase": 0,
+      "actor_phase": 0,
+      "pickup_target": null
+    },
+    "error": null
+  },
+  {
+    "run": 2,
+    "elapsed": 18.81,
+    "kills": 3,
+    "pickups": 0,
+    "z": 0,
+    "skipped": 0,
+    "stop": {
+      "message": "3마리 처치 및 자동 줍기 시범 완료. 오버레이에서 사냥 시작으로 계속합니다.",
+      "time": 1795851383.6688511,
+      "attempts": 6,
+      "position": [
+        3000,
+        2184
+      ],
+      "phase": 0,
+      "actor_phase": 0,
+      "pickup_target": null
+    },
+    "error": null
+  },
+  {
+    "run": 3,
+    "elapsed": 20.43,
+    "kills": 3,
+    "pickups": 0,
+    "z": 0,
+    "skipped": 0,
+    "stop": {
+      "message": "3마리 처치 및 자동 줍기 시범 완료. 오버레이에서 사냥 시작으로 계속합니다.",
+      "time": 1795851403.9326868,
+      "attempts": 9,
+      "position": [
+        2616,
+        3176
+      ],
+      "phase": 0,
+      "actor_phase": 0,
+      "pickup_target": null
+    },
+    "error": null
+  }
+]

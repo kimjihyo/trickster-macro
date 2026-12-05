@@ -1,0 +1,61 @@
+{
+  "foreground": "Notepad",
+  "subject_pid": 12008,
+  "map_index": 219,
+  "start": [
+    1832,
+    2328
+  ],
+  "goal": [
+    1736,
+    2328
+  ],
+  "client_size": [
+    1024,
+    768
+  ],
+  "client_click": [
+    416,
+    384
+  ],
+  "messages": [
+    [
+      "move",
+      true,
+      0
+    ],
+    [
+      "left_down",
+      true,
+      0
+    ],
+    [
+      "left_up",
+      true,
+      0
+    ]
+  ],
+  "sample_count": 16,
+  "positions": [
+    [
+      1736,
+      2328
+    ],
+    [
+      1792,
+      2328
+    ],
+    [
+      1832,
+      2328
+    ]
+  ],
+  "focus_held": true,
+  "cursor_held": true,
+  "helper_idle": true,
+  "elapsed_s": 3.95,
+  "actor_phases": [
+    0,
+    2
+  ]
+}

@@ -1,0 +1,211 @@
+{
+  "running": false,
+  "mode": "drill",
+  "hunt_area_plan": null,
+  "hunt_area_watched": 0,
+  "hunt_input_tracking": {
+    "point": [
+      720,
+      3448
+    ],
+    "camera": [
+      216,
+      3000
+    ],
+    "samples": 4,
+    "prepare_ms": 69.14
+  },
+  "hunt_recent_events": [],
+  "hunt_move_suppressed": 0,
+  "hunt_active_buffs": null,
+  "hunt_buff_read_error": "",
+  "hunt_kills": 0,
+  "hunt_inputs": 0,
+  "hunt_target": null,
+  "health": {},
+  "hunt_stage": "준비",
+  "hunt_action": "",
+  "hunt_visible_monsters": 0,
+  "hunt_route": [],
+  "hunt_path": [],
+  "hunt_path_cost": 0,
+  "hunt_skills": [],
+  "hunt_casts": {
+    "accepted": 0,
+    "unconfirmed": 0
+  },
+  "hunt_planner_nodes": 0,
+  "drill_defending": true,
+  "drill_defense_stage": "fighting",
+  "drill_defense_kills": 19,
+  "drill_defense_count": 15,
+  "drill_defense_target": null,
+  "drill_defense_health": {
+    "hp": 0,
+    "mp": 5270,
+    "max_hp": 2960,
+    "max_mp": 6110
+  },
+  "drill_defense_casts": {
+    "accepted": 0,
+    "unconfirmed": 0
+  },
+  "drill_defense_events": [],
+  "drill_defense_last_return": {
+    "reason": "arrived",
+    "position": [
+      840,
+      3416
+    ],
+    "anchor": [
+      824,
+      3400
+    ]
+  },
+  "message": "직접 조작으로 일시정지 — HUD 직접 클릭",
+  "attempts": 285,
+  "target_index": 137,
+  "keymap_enabled": false,
+  "keymap_count": 18,
+  "keymap_error": "",
+  "manual_input_guard": true,
+  "last_stop": {
+    "message": "직접 조작으로 일시정지 — HUD 직접 클릭",
+    "time": 1796472329.1002965,
+    "attempts": 285,
+    "position": [
+      728,
+      3384
+    ],
+    "phase": 0,
+    "actor_phase": 6,
+    "pickup_target": null
+  },
+  "stop_history": [
+    {
+      "message": "다른 창으로 전환되어 일시정지했습니다. 게임에서 Ctrl+Alt+F8로 재개하세요.",
+      "time": 1796471186.997595,
+      "attempts": 122,
+      "position": [
+        2024,
+        3464
+      ],
+      "phase": 2,
+      "actor_phase": 11,
+      "pickup_target": null
+    },
+    {
+      "message": "드릴 수명이 없어 정지했습니다. 드릴을 교체하세요.",
+      "time": 1796471789.901379,
+      "attempts": 206,
+      "position": [
+        1992,
+        3432
+      ],
+      "phase": 7,
+      "actor_phase": 0,
+      "pickup_target": null
+    },
+    {
+      "message": "직접 조작으로 일시정지 — HUD 직접 클릭",
+      "time": 1796472329.1002965,
+      "attempts": 285,
+      "position": [
+        728,
+        3384
+      ],
+      "phase": 0,
+      "actor_phase": 6,
+      "pickup_target": null
+    }
+  ],
+  "pickup_target": null,
+  "completions_per_minute": 5.0,
+  "trial_limit": null,
+  "trial_start_count": 206,
+  "drill_portal_regions": [
+    [
+      54,
+      3441,
+      210,
+      3564,
+      43
+    ],
+    [
+      3827,
+      374,
+      3947,
+      504,
+      31
+    ]
+  ],
+  "drill_portal_escape": null,
+  "last_mouse_event": {
+    "root": 132510,
+    "overlay_hit": false,
+    "world_hit": false,
+    "pause_requested": true,
+    "time": 1796472599.1184528
+  },
+  "overlay": {
+    "enabled": true,
+    "visible": true,
+    "error": ""
+  },
+  "hunt_editor_open": false,
+  "hunt_editor_error": "",
+  "target_count": 12055,
+  "surveyed_sites": 76,
+  "skipped": 61,
+  "mouse_held": false,
+  "pickups": 177,
+  "pickup_keys": 241,
+  "collecting": false,
+  "loot_skipped": 11,
+  "nearby_characters": 0,
+  "crazy_events": 0,
+  "instant_attempts": 0,
+  "mode_restores": 82,
+  "mode_restore_retries": 0,
+  "overlay_pid": 20680,
+  "time": 1796472608.2201664,
+  "world": 2561668160,
+  "map_index": 42,
+  "root": 115729520,
+  "actor": 109630932,
+  "position": [
+    1182,
+    3230
+  ],
+  "camera": [
+    670,
+    2846
+  ],
+  "actor_bounds": [
+    -22,
+    -64,
+    23,
+    6
+  ],
+  "render": [
+    1024,
+    768
+  ],
+  "phase": 0,
+  "pressure": 169.33340454101562,
+  "progress": 90.0,
+  "band": 90,
+  "equipped_drill": 339211708,
+  "cached_drill": 339211708,
+  "life": 468,
+  "drill_equipped": true,
+  "drill_swap_pending": false,
+  "drill_mode": false,
+  "mode_flags": 0,
+  "actor_phase": 2,
+  "animation_code": 32,
+  "actor_lifecycle": 0,
+  "crazy_active": false,
+  "crazy_remaining_ms": 0,
+  "gauge_visible": false
+}

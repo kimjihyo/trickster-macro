@@ -1,0 +1,627 @@
+{
+  "running": false,
+  "mode": "hunt",
+  "hunt_area_plan": {
+    "skill": 2111,
+    "cast": "instant",
+    "point": [
+      1317,
+      3451
+    ],
+    "targets": 1
+  },
+  "hunt_area_watched": 1,
+  "hunt_input_tracking": {
+    "point": [
+      1660,
+      3304
+    ],
+    "camera": [
+      1240,
+      2792
+    ],
+    "samples": 4,
+    "prepare_ms": 61.82
+  },
+  "hunt_recent_events": [
+    {
+      "event": "cast_ground",
+      "time": 42958.61,
+      "session": 1795965536020511900,
+      "skill": 2109,
+      "point": [
+        1775,
+        3217
+      ],
+      "targets": 1
+    },
+    {
+      "event": "cast_failed",
+      "time": 42959.651,
+      "session": 1795965536020511900,
+      "skill": 2109,
+      "elapsed": 1.212
+    },
+    {
+      "event": "move",
+      "time": 42960.419,
+      "session": 1795965536020511900,
+      "point": [
+        1704,
+        3288
+      ]
+    },
+    {
+      "event": "move",
+      "time": 42960.872,
+      "session": 1795965536020511900,
+      "point": [
+        1688,
+        3304
+      ]
+    },
+    {
+      "event": "kill",
+      "time": 42960.951,
+      "session": 1795965536020511900,
+      "target": [
+        2715821164,
+        21026
+      ]
+    },
+    {
+      "event": "loot_detected",
+      "time": 42960.951,
+      "session": 1795965536020511900,
+      "items": [
+        {
+          "key": [
+            2524103820,
+            46361
+          ],
+          "position": [
+            1624,
+            3304
+          ],
+          "bounds": [
+            -8,
+            -19,
+            10,
+            8
+          ]
+        },
+        {
+          "key": [
+            126450164,
+            27468
+          ],
+          "position": [
+            1640,
+            3304
+          ],
+          "bounds": [
+            -8,
+            -19,
+            10,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "event": "loot_approach",
+      "time": 42960.951,
+      "session": 1795965536020511900,
+      "point": [
+        1660,
+        3304
+      ]
+    },
+    {
+      "event": "loot_z",
+      "time": 42961.855,
+      "session": 1795965536020511900,
+      "items": [
+        {
+          "key": [
+            2524103820,
+            46361
+          ],
+          "position": [
+            1624,
+            3304
+          ],
+          "distance": 32.0,
+          "bounds": [
+            -8,
+            -19,
+            10,
+            8
+          ],
+          "attempt": 1
+        },
+        {
+          "key": [
+            126450164,
+            27468
+          ],
+          "position": [
+            1640,
+            3304
+          ],
+          "distance": 16.0,
+          "bounds": [
+            -8,
+            -19,
+            10,
+            8
+          ],
+          "attempt": 1
+        }
+      ]
+    },
+    {
+      "event": "loot_removed",
+      "time": 42962.237,
+      "session": 1795965536020511900,
+      "count": 1,
+      "keys": [
+        [
+          126450164,
+          27468
+        ]
+      ]
+    },
+    {
+      "event": "loot_z",
+      "time": 42962.237,
+      "session": 1795965536020511900,
+      "items": [
+        {
+          "key": [
+            2524103820,
+            46361
+          ],
+          "position": [
+            1624,
+            3304
+          ],
+          "distance": 32.0,
+          "bounds": [
+            -8,
+            -19,
+            10,
+            8
+          ],
+          "attempt": 2
+        }
+      ]
+    },
+    {
+      "event": "loot_removed",
+      "time": 42962.616,
+      "session": 1795965536020511900,
+      "count": 1,
+      "keys": [
+        [
+          126450164,
+          27468
+        ],
+        [
+          2524103820,
+          46361
+        ]
+      ]
+    },
+    {
+      "event": "target_select",
+      "time": 42962.887,
+      "session": 1795965536020511900,
+      "target": [
+        2561891684,
+        60977
+      ],
+      "hp": 3285,
+      "reason": "경로 기준 새 대상"
+    },
+    {
+      "event": "move",
+      "time": 42962.887,
+      "session": 1795965536020511900,
+      "point": [
+        1432,
+        3304
+      ]
+    },
+    {
+      "event": "move",
+      "time": 42963.333,
+      "session": 1795965536020511900,
+      "point": [
+        1384,
+        3352
+      ]
+    },
+    {
+      "event": "move",
+      "time": 42963.55,
+      "session": 1795965536020511900,
+      "point": [
+        1336,
+        3400
+      ]
+    },
+    {
+      "event": "move",
+      "time": 42963.937,
+      "session": 1795965536020511900,
+      "point": [
+        1256,
+        3480
+      ]
+    },
+    {
+      "event": "move",
+      "time": 42964.393,
+      "session": 1795965536020511900,
+      "point": [
+        1240,
+        3496
+      ]
+    },
+    {
+      "event": "cast_key",
+      "time": 42964.525,
+      "session": 1795965536020511900,
+      "skill": 2111
+    },
+    {
+      "event": "cast_confirm",
+      "time": 42965.083,
+      "session": 1795965536020511900,
+      "skill": 2111,
+      "elapsed": 0.558
+    },
+    {
+      "event": "cast_key",
+      "time": 42965.207,
+      "session": 1795965536020511900,
+      "skill": 2109
+    }
+  ],
+  "hunt_move_suppressed": 51,
+  "hunt_active_buffs": [
+    2006
+  ],
+  "hunt_buff_read_error": "",
+  "hunt_kills": 1,
+  "hunt_inputs": 25,
+  "hunt_target": {
+    "actor": 2561891684,
+    "id": 60977,
+    "position": [
+      1240,
+      3496
+    ],
+    "hp": 3285,
+    "max_hp": 3285,
+    "phase": 2,
+    "template": 2191,
+    "ghost": false,
+    "targetable": true
+  },
+  "health": {
+    "hp": 1967,
+    "mp": 2787,
+    "max_hp": 2322,
+    "max_mp": 3822
+  },
+  "hunt_stage": "스킬 시전 확인",
+  "hunt_action": "공격: 땅가르기",
+  "hunt_visible_monsters": 8,
+  "hunt_route": [
+    {
+      "actor": 2561891684,
+      "id": 60977,
+      "position": [
+        1240,
+        3496
+      ]
+    },
+    {
+      "actor": 2527556340,
+      "id": 15528,
+      "position": [
+        920,
+        2952
+      ]
+    },
+    {
+      "actor": 120991764,
+      "id": 4053,
+      "position": [
+        1037,
+        2632
+      ]
+    },
+    {
+      "actor": 2553137468,
+      "id": 20041,
+      "position": [
+        1240,
+        2584
+      ]
+    },
+    {
+      "actor": 2561897892,
+      "id": 14106,
+      "position": [
+        2166,
+        3897
+      ]
+    },
+    {
+      "actor": 2553126604,
+      "id": 53259,
+      "position": [
+        1816,
+        3736
+      ]
+    }
+  ],
+  "hunt_path": [
+    [
+      86,
+      211
+    ],
+    [
+      85,
+      211
+    ],
+    [
+      84,
+      211
+    ],
+    [
+      83,
+      212
+    ],
+    [
+      82,
+      213
+    ],
+    [
+      81,
+      214
+    ],
+    [
+      80,
+      215
+    ],
+    [
+      79,
+      216
+    ],
+    [
+      78,
+      217
+    ],
+    [
+      77,
+      218
+    ]
+  ],
+  "hunt_path_cost": 188.8,
+  "hunt_skills": [
+    {
+      "id": 2001,
+      "name": "마법의 화살",
+      "slot": null,
+      "role": "attack",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "cast": "target",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2004,
+      "name": "마나의 호리병",
+      "slot": null,
+      "role": "passive",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "cast": "instant",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2005,
+      "name": "체력회복술",
+      "slot": 6,
+      "role": "heal",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "cast": "target",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2006,
+      "name": "마력의 바람",
+      "slot": 5,
+      "role": "buff",
+      "enabled": true,
+      "interval": 120,
+      "range": 80,
+      "cast": "instant",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2007,
+      "name": "연속화살",
+      "slot": null,
+      "role": "passive",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "cast": "instant",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2014,
+      "name": "마법의 정령",
+      "slot": null,
+      "role": "attack",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "cast": "target",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2109,
+      "name": "땅가르기",
+      "slot": 4,
+      "role": "attack",
+      "enabled": true,
+      "interval": 5,
+      "range": 160,
+      "cast": "ground",
+      "radius": 96,
+      "min_targets": 1
+    },
+    {
+      "id": 2111,
+      "name": "바람의 칼날",
+      "slot": 3,
+      "role": "attack",
+      "enabled": true,
+      "interval": 5,
+      "range": 96,
+      "cast": "instant",
+      "radius": 96,
+      "min_targets": 1
+    }
+  ],
+  "hunt_casts": {
+    "accepted": 1,
+    "unconfirmed": 1
+  },
+  "hunt_planner_nodes": 31819,
+  "drill_defending": false,
+  "drill_defense_stage": "idle",
+  "drill_defense_kills": 0,
+  "drill_defense_count": 0,
+  "drill_defense_target": null,
+  "drill_defense_health": {},
+  "drill_defense_casts": {},
+  "drill_defense_events": [],
+  "message": "직접 조작으로 일시정지 — HUD 직접 클릭",
+  "attempts": 1,
+  "target_index": 0,
+  "keymap_enabled": false,
+  "keymap_count": 18,
+  "keymap_error": "",
+  "manual_input_guard": true,
+  "last_stop": {
+    "message": "범위 스킬을 지정할 안전한 지점이 없어 정지했습니다. 스킬 대상 지정을 해제한 뒤 재개하세요.",
+    "time": 1795965598.6181405,
+    "attempts": 1,
+    "position": [
+      1318,
+      3450
+    ],
+    "phase": 0,
+    "actor_phase": 0,
+    "pickup_target": null
+  },
+  "stop_history": [
+    {
+      "message": "범위 스킬을 지정할 안전한 지점이 없어 정지했습니다. 스킬 대상 지정을 해제한 뒤 재개하세요.",
+      "time": 1795965598.6181405,
+      "attempts": 1,
+      "position": [
+        1318,
+        3450
+      ],
+      "phase": 0,
+      "actor_phase": 0,
+      "pickup_target": null
+    }
+  ],
+  "pickup_target": null,
+  "last_mouse_event": {
+    "root": 788526,
+    "overlay_hit": false,
+    "world_hit": false,
+    "pause_requested": true,
+    "time": 1795965889.4247215
+  },
+  "overlay": {
+    "enabled": true,
+    "visible": true,
+    "error": ""
+  },
+  "hunt_editor_open": false,
+  "hunt_editor_error": "",
+  "target_count": 8975,
+  "skipped": 0,
+  "mouse_held": false,
+  "pickups": 2,
+  "pickup_keys": 2,
+  "collecting": false,
+  "loot_skipped": 0,
+  "nearby_characters": 0,
+  "crazy_events": 0,
+  "instant_attempts": 0,
+  "mode_restores": 0,
+  "mode_restore_retries": 0,
+  "overlay_pid": 28752,
+  "time": 1795965889.5286171,
+  "world": 2518910536,
+  "map_index": 175,
+  "root": 124322024,
+  "actor": 119592404,
+  "position": [
+    1410,
+    622
+  ],
+  "camera": [
+    898,
+    238
+  ],
+  "actor_bounds": [
+    -22,
+    -64,
+    23,
+    6
+  ],
+  "render": [
+    1024,
+    768
+  ],
+  "phase": 0,
+  "pressure": 126.13327026367188,
+  "progress": 60.0,
+  "band": 90,
+  "equipped_drill": 2491420636,
+  "cached_drill": 2491420636,
+  "life": 560,
+  "drill_equipped": true,
+  "drill_swap_pending": false,
+  "drill_mode": false,
+  "mode_flags": 0,
+  "actor_phase": 2,
+  "animation_code": 32,
+  "actor_lifecycle": 0,
+  "crazy_active": false,
+  "crazy_remaining_ms": 0,
+  "gauge_visible": false
+}

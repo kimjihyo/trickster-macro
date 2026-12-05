@@ -1,0 +1,22 @@
+{
+  "clicks": 0,
+  "keys": [
+    112,
+    116
+  ],
+  "hp_trace": [],
+  "focus_held": true,
+  "cursor_held": true,
+  "potion": {
+    "slot": 1,
+    "before": 62,
+    "after": 62
+  },
+  "buff": {
+    "id": 2006,
+    "name": "마력의 바람",
+    "key": 116,
+    "applied": false
+  },
+  "outcome": "no unobstructed trial monster"
+}

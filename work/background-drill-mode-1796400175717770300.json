@@ -1,0 +1,49 @@
+{
+  "messages": [
+    512,
+    513,
+    514
+  ],
+  "keys": [],
+  "gauge": [
+    [
+      0,
+      0.0,
+      0.0,
+      496,
+      false
+    ],
+    [
+      1,
+      0.0,
+      0.0,
+      496,
+      false
+    ],
+    [
+      0,
+      0.0,
+      0.0,
+      496,
+      false
+    ]
+  ],
+  "focus_held": true,
+  "start_life": 496,
+  "start_mode": true,
+  "start_position": [
+    1864,
+    984
+  ],
+  "drill_target": [
+    1816,
+    984
+  ],
+  "gauge_result": "no gauge seen",
+  "end_life": 496,
+  "end_position": [
+    1928,
+    1256
+  ],
+  "final_mode": true
+}

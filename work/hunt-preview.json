@@ -1,0 +1,276 @@
+{
+  "pid": 19640,
+  "state": {
+    "world": 2524776552,
+    "map_index": 177,
+    "root": 116916456,
+    "actor": 112186836,
+    "position": [
+      1528,
+      664
+    ],
+    "camera": [
+      1016,
+      280
+    ],
+    "render": [
+      1024,
+      768
+    ],
+    "phase": 7,
+    "pressure": 130.13339233398438,
+    "progress": 40.0,
+    "band": 90,
+    "life": 0,
+    "drill_mode": false,
+    "mode_flags": 0,
+    "actor_phase": 1,
+    "drill_equipped": true,
+    "crazy_active": false,
+    "crazy_remaining_ms": 0,
+    "gauge_visible": false
+  },
+  "health": {
+    "hp": 4510,
+    "mp": 1330,
+    "max_hp": 4510,
+    "max_mp": 1330
+  },
+  "monsters": 5,
+  "target": {
+    "actor": 2680753276,
+    "id": 19604,
+    "position": [
+      1383,
+      1032
+    ],
+    "hp": 19820,
+    "max_hp": 19820,
+    "phase": 0
+  },
+  "route": [
+    {
+      "actor": 2680753276,
+      "id": 19604,
+      "position": [
+        1383,
+        1032
+      ],
+      "hp": 19820,
+      "max_hp": 19820,
+      "phase": 0
+    },
+    {
+      "actor": 2680770348,
+      "id": 53361,
+      "position": [
+        1293,
+        1043
+      ],
+      "hp": 2970,
+      "max_hp": 2970,
+      "phase": 0
+    },
+    {
+      "actor": 113600164,
+      "id": 38955,
+      "position": [
+        1128,
+        296
+      ],
+      "hp": 19820,
+      "max_hp": 19820,
+      "phase": 0
+    },
+    {
+      "actor": 2565896732,
+      "id": 59224,
+      "position": [
+        1080,
+        680
+      ],
+      "hp": 3320,
+      "max_hp": 3320,
+      "phase": 0
+    },
+    {
+      "actor": 2565885868,
+      "id": 64201,
+      "position": [
+        634,
+        506
+      ],
+      "hp": 3320,
+      "max_hp": 3320,
+      "phase": 0
+    }
+  ],
+  "path_cost": 444.8,
+  "plan_ms": 187.34,
+  "visited": 38126,
+  "skills": [
+    {
+      "id": 1002,
+      "name": "고동치는심장",
+      "description": "물리형. 전투가 시작되기 전에 가벼운 긴장감과 흥분감을 일으켜, 전투에서 가장 최적의 효과를 낼 수 있도록 도와준다. 전우들의 심장소리에 자신의 리듬을 맞추고 그것은 파티원들 모두의 사기를 높여, 일정시간동안 공격력이 증진되는 효과를 가져온다.",
+      "category": 3,
+      "kind": "buff",
+      "target_mode": 0,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 6,
+      "role": "buff",
+      "enabled": true,
+      "interval": 120,
+      "range": 80,
+      "priority": 6,
+      "animation": 1.2,
+      "target": "instant"
+    },
+    {
+      "id": 1003,
+      "name": "백발백중",
+      "description": "물리형. 백발백중 스킬은 일정시간 자신의 집중력을 향상시켜 명중률을 높이는 스킬로서 계속 연마할수록 더욱 상대방을 잘 맞출 수 있게 된다.",
+      "category": 3,
+      "kind": "buff",
+      "target_mode": 0,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 7,
+      "role": "buff",
+      "enabled": true,
+      "interval": 120,
+      "range": 80,
+      "priority": 7,
+      "animation": 1.2,
+      "target": "instant"
+    },
+    {
+      "id": 1004,
+      "name": "불굴의 투지",
+      "description": "물리형. 불굴의 투지 스킬은 격투에 임하는 자에게 정신을 가다듬고 연속 동작으로 상대방을 강타할 수 있도록 한다. 두 동작의 파워는 하나가 되어 강력한 일격으로 적을 응징한다.",
+      "category": 2,
+      "kind": "attack",
+      "target_mode": 2,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 4,
+      "role": "attack",
+      "enabled": true,
+      "interval": 4.5,
+      "range": 80,
+      "priority": 10,
+      "animation": 1.0,
+      "target": "self"
+    },
+    {
+      "id": 1008,
+      "name": "올려치기",
+      "description": "물리형. 올려치기 스킬은 적을 때려 공중으로 한번 솟구치게 한 뒤 땅에 떨어졌을 때, 마지막으로 마지막 일격을 날리는 기술이다. 숙련도가 증가할수록 더욱 강한 일격을 날리게 된다.",
+      "category": 2,
+      "kind": "attack",
+      "target_mode": 2,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": null,
+      "role": "attack",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "priority": 99,
+      "animation": 1.2,
+      "target": "self"
+    },
+    {
+      "id": 1009,
+      "name": "빠른몸놀림",
+      "description": "물리형. 빠른몸놀림 스킬은 순간적으로 근육의 긴장도를 올려 반응속도를 빠르게 하는 기술이다. 일정시간동안 자신의 민첩성을 향상시킨다. 꾸준히 연마하면 더 오랫동안 높은효과를 낼 수 있게 된다.",
+      "category": 3,
+      "kind": "buff",
+      "target_mode": 0,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 8,
+      "role": "buff",
+      "enabled": true,
+      "interval": 120,
+      "range": 80,
+      "priority": 8,
+      "animation": 1.2,
+      "target": "instant"
+    },
+    {
+      "id": 1012,
+      "name": "기운 찬 주먹",
+      "description": "물리형. 기운 찬 주먹 스킬은 사냥에 익숙하지 않은 초보자들에게 주먹에 강한 힘을 실어 공격하는 방법을 알려주는 기술이다. 초보때 유용하게 쓸 수 있다.",
+      "category": 2,
+      "kind": "attack",
+      "target_mode": 2,
+      "metadata_source": "game_memory",
+      "level": 1,
+      "slot": null,
+      "role": "attack",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "priority": 99,
+      "animation": 1.2,
+      "target": "self"
+    },
+    {
+      "id": 1103,
+      "name": "어퍼컷",
+      "description": "물리형. 올려치기의 발전스킬이다. 오랫동안 기를 모아서 적을 일격에 날려 버리는 기술이다. 기의 소모가 크기때문에 타격 후 휴식시간이 긴 편이다.",
+      "category": 2,
+      "kind": "attack",
+      "target_mode": 2,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 3,
+      "role": "attack",
+      "enabled": true,
+      "interval": 8,
+      "range": 80,
+      "priority": 20,
+      "animation": 2.8,
+      "target": "self"
+    },
+    {
+      "id": 1104,
+      "name": "연속펀치",
+      "description": "물리형. 4연속으로 공격을 가하는 기술이다. 각각의 타격이 개별적으로 적에게 적용된다. 각각의 공격이 모인 4연속타격이 모두 성공한다면 매우 큰 타격을 입힐 수 있을 것이다.",
+      "category": 2,
+      "kind": "attack",
+      "target_mode": 2,
+      "metadata_source": "game_memory",
+      "level": 10,
+      "slot": 5,
+      "role": "attack",
+      "enabled": true,
+      "interval": 10,
+      "range": 80,
+      "priority": 30,
+      "animation": 1.8,
+      "target": "self"
+    },
+    {
+      "id": 5019,
+      "name": "크레이지 발굴",
+      "description": "전설의 발굴 왕 마르쿠트가 심혈을 기울여 만든 드릴러 전용 스킬. 드릴러의 스트레스를 모아 한번에 방출하면서 크레이지 발굴 능력을 부여하게 된다. 땅을 파괴하면서 빠른 속도로 드릴 결과를 확인할 수 있다.",
+      "category": 1,
+      "kind": "passive",
+      "target_mode": 0,
+      "metadata_source": "game_memory",
+      "level": 1,
+      "slot": null,
+      "role": "passive",
+      "enabled": false,
+      "interval": 5,
+      "range": 80,
+      "priority": 99,
+      "animation": 1.2,
+      "target": "instant"
+    }
+  ],
+  "hp_potions": 19
+}

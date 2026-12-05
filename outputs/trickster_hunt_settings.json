@@ -1,0 +1,8 @@
+{
+  "basic_attack": false,
+  "hp_percent": 60.0,
+  "mp_percent": 30.0,
+  "mp_reserve_percent": 20.0,
+  "max_monster_hp": 0,
+  "skills": {}
+}

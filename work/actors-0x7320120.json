@@ -1,0 +1,434 @@
+[
+  {
+    "address": 2500420724,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      46594,
+      3
+    ],
+    "position": [
+      2040,
+      552
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2479482940,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      773,
+      3
+    ],
+    "position": [
+      1432,
+      968
+    ],
+    "hp": 16960,
+    "maxhp": 16960,
+    "phase": 0
+  },
+  {
+    "address": 117398148,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      36870,
+      3
+    ],
+    "position": [
+      -1000,
+      -1000
+    ],
+    "hp": 17125,
+    "maxhp": 17125,
+    "phase": 0
+  },
+  {
+    "address": 2507944692,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      49177,
+      3
+    ],
+    "position": [
+      952,
+      1496
+    ],
+    "hp": 17125,
+    "maxhp": 17125,
+    "phase": 0
+  },
+  {
+    "address": 2507938484,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      16679,
+      3
+    ],
+    "position": [
+      1409,
+      792
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2507933828,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      39487,
+      3
+    ],
+    "position": [
+      1960,
+      264
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2500411412,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      62530,
+      3
+    ],
+    "position": [
+      936,
+      1464
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2511434508,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      6216,
+      3
+    ],
+    "position": [
+      1288,
+      824
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2507935380,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      1618,
+      3
+    ],
+    "position": [
+      1752,
+      344
+    ],
+    "hp": 17125,
+    "maxhp": 17125,
+    "phase": 0
+  },
+  {
+    "address": 2511423644,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      42591,
+      3
+    ],
+    "position": [
+      2223,
+      367
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2639816764,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      39014,
+      3
+    ],
+    "position": [
+      1352,
+      792
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2639812108,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      48768,
+      3
+    ],
+    "position": [
+      -1000,
+      -1000
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2740186708,
+    "vtable": "0xddcbc4",
+    "class": ".?AVPet@@",
+    "idtype": [
+      25732,
+      4
+    ],
+    "position": [
+      1432,
+      568
+    ],
+    "hp": 120,
+    "maxhp": 120,
+    "phase": 0
+  },
+  {
+    "address": 2500417620,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      19334,
+      3
+    ],
+    "position": [
+      1288,
+      616
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2500414516,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      56459,
+      3
+    ],
+    "position": [
+      1480,
+      808
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2501192924,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      19090,
+      3
+    ],
+    "position": [
+      1176,
+      472
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2507922964,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      2458,
+      3
+    ],
+    "position": [
+      904,
+      1368
+    ],
+    "hp": 16960,
+    "maxhp": 16960,
+    "phase": 0
+  },
+  {
+    "address": 2511422092,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      44706,
+      3
+    ],
+    "position": [
+      1368,
+      456
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2508445348,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      4265,
+      3
+    ],
+    "position": [
+      1848,
+      328
+    ],
+    "hp": 17125,
+    "maxhp": 17125,
+    "phase": 0
+  },
+  {
+    "address": 2639818316,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      1964,
+      3
+    ],
+    "position": [
+      1688,
+      1144
+    ],
+    "hp": 16960,
+    "maxhp": 16960,
+    "phase": 0
+  },
+  {
+    "address": 2500433140,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      24238,
+      3
+    ],
+    "position": [
+      2008,
+      536
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2501191372,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      19379,
+      3
+    ],
+    "position": [
+      -1000,
+      -1000
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2501196028,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      42187,
+      3
+    ],
+    "position": [
+      1496,
+      424
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 2511432956,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      61658,
+      3
+    ],
+    "position": [
+      2264,
+      424
+    ],
+    "hp": 1640,
+    "maxhp": 1640,
+    "phase": 0
+  },
+  {
+    "address": 117409012,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      42716,
+      3
+    ],
+    "position": [
+      -1000,
+      -1000
+    ],
+    "hp": 1710,
+    "maxhp": 1710,
+    "phase": 0
+  },
+  {
+    "address": 2639810556,
+    "vtable": "0xddc354",
+    "class": ".?AVMonster@@",
+    "idtype": [
+      2283,
+      3
+    ],
+    "position": [
+      2040,
+      552
+    ],
+    "hp": 17125,
+    "maxhp": 17125,
+    "phase": 0
+  },
+  {
+    "address": 115987924,
+    "vtable": "0xddacdc",
+    "class": ".?AVAvatar@@",
+    "idtype": [
+      6392,
+      1
+    ],
+    "position": [
+      1416,
+      536
+    ],
+    "hp": 2905,
+    "maxhp": 2905,
+    "phase": 1
+  }
+]

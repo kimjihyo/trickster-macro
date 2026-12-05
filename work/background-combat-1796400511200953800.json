@@ -1,0 +1,25 @@
+{
+  "clicks": 2,
+  "keys": [
+    112
+  ],
+  "hp_trace": [
+    730,
+    151
+  ],
+  "focus_held": true,
+  "cursor_held": true,
+  "potion": {
+    "slot": 1,
+    "before": 62,
+    "after": 62
+  },
+  "target_id": 35131,
+  "initial_hp": 730,
+  "death_verified": true,
+  "damage_observed": true,
+  "fresh_drop_distances": [
+    48,
+    64
+  ]
+}

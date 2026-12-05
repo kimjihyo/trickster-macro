@@ -1,0 +1,18 @@
+[
+  {
+    "address": 105878044,
+    "vtable": "0xdb993c",
+    "class": ".?AVESAStaticShield@@",
+    "idtype": [
+      7511,
+      11
+    ],
+    "position": [
+      -1000,
+      -1000
+    ],
+    "hp": 0,
+    "maxhp": 30,
+    "phase": -1
+  }
+]

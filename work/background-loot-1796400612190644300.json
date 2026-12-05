@@ -1,0 +1,32 @@
+{
+  "z_count": 3,
+  "initial_drops": [
+    [
+      3384,
+      472
+    ],
+    [
+      3384,
+      488
+    ]
+  ],
+  "floor": [
+    3384,
+    504
+  ],
+  "distances": [
+    [
+      32.0,
+      16.0
+    ],
+    [
+      32.0,
+      16.0
+    ],
+    [
+      32.0,
+      16.0
+    ]
+  ],
+  "outcome": "ground drops still present after three Z inputs"
+}

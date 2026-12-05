@@ -1,0 +1,39 @@
+{
+  "pid": 19640,
+  "state": {
+    "world": 2524776552,
+    "map_index": 177,
+    "root": 116916456,
+    "actor": 112186836,
+    "position": [
+      296,
+      200
+    ],
+    "camera": [
+      0,
+      0
+    ],
+    "render": [
+      1024,
+      768
+    ],
+    "phase": 2,
+    "pressure": 0.0,
+    "progress": 31.400081634521484,
+    "band": 80,
+    "life": 474,
+    "drill_mode": true,
+    "mode_flags": 12,
+    "actor_phase": 5,
+    "drill_equipped": true,
+    "crazy_active": false,
+    "crazy_remaining_ms": 0,
+    "gauge_visible": true
+  },
+  "cached": 2478922308,
+  "equipped": 2478922308,
+  "cached_life": 474,
+  "equipped_life": 474,
+  "ctrl_param": 299692780,
+  "equipped_param": 435145120
+}

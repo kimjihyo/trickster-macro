@@ -1,0 +1,67 @@
+{
+  "ok": true,
+  "pid": 24036,
+  "position": [
+    1502,
+    2974
+  ],
+  "camera": [
+    990,
+    2590
+  ],
+  "map_index": 175,
+  "monsters": 10,
+  "target": {
+    "actor": 2553146780,
+    "id": 54389,
+    "position": [
+      1520,
+      2768
+    ],
+    "hp": 3285,
+    "max_hp": 3285,
+    "phase": 0,
+    "template": 2191,
+    "ghost": false,
+    "targetable": true
+  },
+  "skills": [
+    {
+      "id": 2109,
+      "name": "땅가르기",
+      "cast": "ground",
+      "planning_ms": 0.173,
+      "plan": {
+        "point": [
+          1515.9275151482211,
+          2814.607326637025
+        ],
+        "victims": [
+          {
+            "actor": 2553146780,
+            "id": 54389,
+            "position": [
+              1520,
+              2768
+            ],
+            "hp": 3285,
+            "max_hp": 3285,
+            "phase": 0,
+            "template": 2191,
+            "ghost": false,
+            "targetable": true
+          }
+        ],
+        "count": 1
+      }
+    },
+    {
+      "id": 2111,
+      "name": "바람의 칼날",
+      "cast": "instant",
+      "planning_ms": 0.008,
+      "plan": null
+    }
+  ],
+  "input_sent": false
+}

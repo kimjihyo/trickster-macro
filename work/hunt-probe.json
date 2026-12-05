@@ -1,0 +1,99 @@
+{
+  "state": {
+    "world": 2524776552,
+    "map_index": 1,
+    "root": 116916456,
+    "actor": 112186836,
+    "position": [
+      3208,
+      3656
+    ],
+    "camera": [
+      2696,
+      3272
+    ],
+    "render": [
+      1024,
+      768
+    ],
+    "phase": 7,
+    "pressure": 130.13339233398438,
+    "progress": 40.0,
+    "band": 90,
+    "life": 0,
+    "drill_mode": false,
+    "mode_flags": 0,
+    "actor_phase": 0,
+    "drill_equipped": true,
+    "crazy_active": false,
+    "crazy_remaining_ms": 0,
+    "gauge_visible": false
+  },
+  "monsters": [],
+  "hotbar": [
+    [
+      0,
+      0
+    ],
+    [
+      {
+        "key": 112,
+        "slot": 1,
+        "skill": 0,
+        "item": 2204792388,
+        "category": 10,
+        "count": 19
+      },
+      {
+        "key": 113,
+        "slot": 2,
+        "skill": 0,
+        "item": 2204792436,
+        "category": 11,
+        "count": 67
+      },
+      {
+        "key": 114,
+        "slot": 3,
+        "skill": 1103,
+        "item": 0
+      },
+      {
+        "key": 115,
+        "slot": 4,
+        "skill": 1004,
+        "item": 0
+      },
+      {
+        "key": 116,
+        "slot": 5,
+        "skill": 1104,
+        "item": 0
+      },
+      {
+        "key": 117,
+        "slot": 6,
+        "skill": 1002,
+        "item": 0
+      },
+      {
+        "key": 118,
+        "slot": 7,
+        "skill": 1003,
+        "item": 0
+      },
+      {
+        "key": 119,
+        "slot": 8,
+        "skill": 1009,
+        "item": 0
+      }
+    ]
+  ],
+  "vitals": {
+    "hp": 4510,
+    "mp": 1300,
+    "max_hp": 4510,
+    "max_mp": 1330
+  }
+}

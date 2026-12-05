@@ -1,0 +1,8 @@
+{
+  "clicks": 0,
+  "keys": [],
+  "hp_trace": [],
+  "focus_held": true,
+  "cursor_held": true,
+  "error": "RuntimeError('health below trial limit')"
+}
