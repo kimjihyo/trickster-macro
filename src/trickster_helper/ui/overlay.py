@@ -1,8 +1,8 @@
 """Non-activating in-game controls. Does not capture the screen."""
 
 import ctypes as c
-from ctypes import wintypes as w
 import tkinter as tk
+from ctypes import wintypes as w
 
 from trickster_helper.win32.api import u
 

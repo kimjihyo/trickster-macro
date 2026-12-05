@@ -1,11 +1,12 @@
-import sys, unittest, queue
+import queue
+import sys
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from trickster_helper.drill.defense import DrillDefense, DefenseEngine
-from trickster_helper.engine import Engine
+from trickster_helper.drill.defense import DefenseEngine, DrillDefense
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner
 from trickster_helper.navigation.terrain import Terrain

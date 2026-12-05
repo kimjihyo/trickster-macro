@@ -1,8 +1,8 @@
 """Locate the game window and read its memory (read-only)."""
 
 import ctypes as c
-from ctypes import wintypes as w
 import struct
+from ctypes import wintypes as w
 
 from trickster_helper.win32.api import CALLBACK, k, p, u
 

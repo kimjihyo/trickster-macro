@@ -1,11 +1,13 @@
 """Configurable, game-only one-to-one keyboard remapping. No screen capture."""
 
 import ctypes as c
-from ctypes import wintypes as w
-import json, queue, threading, time
-from pathlib import Path
+import json
+import threading
+import time
 import tkinter as tk
-from tkinter import ttk, messagebox
+from ctypes import wintypes as w
+from pathlib import Path
+from tkinter import messagebox, ttk
 
 from trickster_helper.paths import APP_DIR
 

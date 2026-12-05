@@ -1,17 +1,22 @@
 """Regressions from live logs: drill not resuming after defense, loot orbiting."""
 
-import math, sys, unittest
+import itertools
+import math
+import sys
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from trickster_helper.navigation.terrain import Terrain
+import test_drill_flow
 from trickster_helper.drill.defense import DrillDefense
 from trickster_helper.loot import LootApproach
-import test_drill_flow
+from trickster_helper.navigation.terrain import Terrain
 
-DrillFlow = lambda: test_drill_flow.DrillFlow()
+
+def DrillFlow():
+    return test_drill_flow.DrillFlow()
 
 
 def center(point):
@@ -48,9 +53,10 @@ class LootOrbitTests(unittest.TestCase):
         item = dict(actor=1, id=1, position=(1528, 2152), bounds=(-12, -15, 12, 6))
         stops = [(1497, 2184), (1544, 2184)]
 
-        def arrive(point, state={"i": 0}):
-            state["i"] += 1
-            return stops[state["i"] % 2]
+        alternating = itertools.cycle([stops[1], stops[0]])
+
+        def arrive(point):
+            return next(alternating)
 
         actions, _ = self.run_approach(item, (1544, 2184), (1080, 1830), arrive)
         self.assertIn(actions[-1], ("ready", "blocked"), actions)

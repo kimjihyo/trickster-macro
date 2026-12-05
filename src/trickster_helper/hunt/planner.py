@@ -1,6 +1,7 @@
 """Collision-aware, bounded-lookahead hunting routes. No game input."""
 
-import heapq, math
+import heapq
+import math
 
 
 def identity(m):

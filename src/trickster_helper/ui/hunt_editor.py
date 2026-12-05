@@ -1,8 +1,9 @@
 """Hunting settings embedded in the existing helper window."""
 
 import tkinter as tk
-from tkinter import ttk, messagebox
-from trickster_helper.hunt.settings import load_settings, save_settings, policy
+from tkinter import messagebox, ttk
+
+from trickster_helper.hunt.settings import load_settings, policy, save_settings
 
 LABELS = {
     "unknown": "미확인",
@@ -99,6 +100,7 @@ def _show_hunt_editor(parent, engine):
         columns,
         ["게임 키", "스킬", "레벨", "읽은 분류", "사용 유형", "입력 방식", "사용", "간격(초)", "거리(px)"],
         [60, 145, 40, 60, 65, 110, 40, 70, 65],
+        strict=True,
     ):
         tree.heading(key, text=title)
         tree.column(key, width=width, stretch=key == "name")

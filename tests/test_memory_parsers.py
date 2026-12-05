@@ -5,14 +5,18 @@ structures the parsers expect (offsets taken from the analyzed client build)
 and pins the decoded result, so refactors cannot silently change parsing.
 """
 
-import json, math, struct, sys, tempfile, unittest
+import json
+import struct
+import sys
+import tempfile
+import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import trickster_helper.engine as macro
-import trickster_helper.hunt.hunter as hunt
 import trickster_helper.game.skills as game_skills
+import trickster_helper.hunt.hunter as hunt
 import trickster_helper.hunt.settings as skills
 import trickster_helper.keymap as keymap
 

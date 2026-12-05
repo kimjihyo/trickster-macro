@@ -1,13 +1,16 @@
-import sys, unittest, struct, queue
+import queue
+import struct
+import sys
+import unittest
 from pathlib import Path
-from unittest.mock import patch
 from types import SimpleNamespace
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 import trickster_helper.hunt.hunter as h
 from trickster_helper.game.actors import MONSTER_VTABLES
-from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.hunt.settings import DEFAULTS, validate_settings
+from trickster_helper.navigation.terrain import Terrain
 
 
 class HuntTests(unittest.TestCase):

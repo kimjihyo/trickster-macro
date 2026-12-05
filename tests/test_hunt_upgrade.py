@@ -1,12 +1,12 @@
-import sys, unittest
+import sys
+import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.hunt.planner import HuntPlanner, identity
-from trickster_helper.hunt.settings import policy, validate_settings, DEFAULTS
 from trickster_helper.hunt.scheduler import CastScheduler
-from trickster_helper.game.skills import SkillBook
+from trickster_helper.hunt.settings import DEFAULTS, policy, validate_settings
+from trickster_helper.navigation.terrain import Terrain
 
 
 def mob(key, x, y, hp=100):
@@ -228,6 +228,7 @@ class ActiveBuffTests(unittest.TestCase):
 
     def test_empty_chain_does_not_report_removed_buff(self):
         import struct
+
         from trickster_helper.game.skills import active_effect_skills
 
         game, memory = self.reader()
@@ -238,6 +239,7 @@ class ActiveBuffTests(unittest.TestCase):
 
     def test_corrupt_cycle_is_unknown_not_empty(self):
         import struct
+
         from trickster_helper.game.skills import active_effect_skills
 
         game, memory = self.reader()

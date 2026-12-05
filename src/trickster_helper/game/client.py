@@ -1,6 +1,7 @@
 """Typed snapshots of the client: player/drill state, terrain, portals, actors."""
 
-import math, struct
+import math
+import struct
 
 from trickster_helper.game.player import decode_player_phase
 from trickster_helper.navigation.terrain import Terrain

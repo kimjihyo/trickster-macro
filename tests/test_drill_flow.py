@@ -1,17 +1,16 @@
-import sys, queue, unittest
+import queue
+import sys
+import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from trickster_helper.drill.workflow import request_completed, workflow_phase
 from trickster_helper.engine import Engine
-from trickster_helper.loot import LootCollector, DropTracker
-from trickster_helper.navigation.geometry import clear_of_players
-from trickster_helper.drill.workflow import request_completed
-from trickster_helper.win32.input import Mouse as RealMouse
-from trickster_helper.loot import LootApproach
-from trickster_helper.navigation.geometry import safe_point
 from trickster_helper.game.client import Game as RealGame
-from trickster_helper.drill.workflow import workflow_phase
+from trickster_helper.loot import DropTracker, LootApproach, LootCollector
+from trickster_helper.navigation.geometry import clear_of_players, safe_point
+from trickster_helper.win32.input import Mouse as RealMouse
 
 
 class Mouse:
@@ -142,7 +141,8 @@ class DrillFlow(unittest.TestCase):
         self.assertGreaterEqual(e.mouse.keys.count(0x44), 4)
 
     def test_empty_hp_slot_allows_defense_and_records_death_only_once(self):
-        import json, tempfile
+        import json
+        import tempfile
 
         e = self.make()
         e.defense.stage = "fighting"
@@ -696,8 +696,8 @@ class DrillFlow(unittest.TestCase):
         self.assertEqual((e.attempts, e.index), (49, 1))
 
     def test_return_guard_rejects_second_wall_and_portal(self):
-        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         from trickster_helper.navigation.portal_escape import clear_walk
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
 
         cells = bytearray(4096)
         cells[32 * 64 + 32] = cells[32 * 64 + 34] = 1

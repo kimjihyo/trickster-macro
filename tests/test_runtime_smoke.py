@@ -5,7 +5,11 @@ and are skipped when no display is available.
 """
 
 import ctypes as c
-import json, queue, sys, tempfile, unittest
+import json
+import queue
+import sys
+import tempfile
+import unittest
 from ctypes import wintypes as w
 from pathlib import Path
 from types import SimpleNamespace

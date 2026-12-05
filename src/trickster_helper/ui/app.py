@@ -1,9 +1,13 @@
 """Main helper window."""
 
 import ctypes as c
-from ctypes import wintypes as w
-import json, queue, sys, threading, traceback
+import json
+import queue
+import sys
+import threading
 import tkinter as tk
+import traceback
+from ctypes import wintypes as w
 from tkinter import ttk
 
 from trickster_helper.engine import LOG, Engine

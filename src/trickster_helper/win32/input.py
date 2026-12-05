@@ -1,8 +1,8 @@
 """Ordinary mouse / keyboard input to the game window (SendInput only)."""
 
 import ctypes as c
-from ctypes import wintypes as w
 import time
+from ctypes import wintypes as w
 
 from trickster_helper.hunt.control import CursorIntercept
 from trickster_helper.navigation.geometry import safe_point

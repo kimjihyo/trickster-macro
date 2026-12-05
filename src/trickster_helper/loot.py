@@ -1,8 +1,8 @@
 """Shared read-only loot tracking and ordinary-input approach policy."""
 
 import math
-from trickster_helper.navigation.geometry import safe_point, clear_of_players
-from trickster_helper.navigation.geometry import line_clear
+
+from trickster_helper.navigation.geometry import clear_of_players, line_clear, safe_point
 
 
 class LootCollector:
@@ -248,7 +248,8 @@ class LootApproach:
         ):
             pending_path = terrain.path((px // 16, py // 16), self.goal)
             remaining = sum(
-                22.63 if a[0] != b[0] and a[1] != b[1] else 16 for a, b in zip(pending_path, pending_path[1:])
+                22.63 if a[0] != b[0] and a[1] != b[1] else 16
+                for a, b in zip(pending_path, pending_path[1:], strict=False)
             )
             if self.best_remaining is None or remaining < self.best_remaining - 8:
                 self.best_remaining = remaining
@@ -362,7 +363,9 @@ class LootApproach:
         if not path:
             self.failure_reason = "접근 경로 없음"
             return "blocked", None
-        remaining = sum(22.63 if a[0] != b[0] and a[1] != b[1] else 16 for a, b in zip(path, path[1:]))
+        remaining = sum(
+            22.63 if a[0] != b[0] and a[1] != b[1] else 16 for a, b in zip(path, path[1:], strict=False)
+        )
         if self.best_remaining is None or remaining < self.best_remaining - 8:
             if self.best_remaining is not None:
                 self.repeated = {}

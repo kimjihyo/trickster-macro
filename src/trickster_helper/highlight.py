@@ -6,9 +6,12 @@ Run with administrator rights. Close with Ctrl+Alt+F10.
 """
 
 import ctypes as c
-from ctypes import wintypes as w
-import json, struct, time, traceback
+import json
+import struct
+import time
 import tkinter as tk
+import traceback
+from ctypes import wintypes as w
 
 from trickster_helper.paths import APP_DIR
 from trickster_helper.win32.api import MBI, k, u
@@ -27,7 +30,6 @@ class DetectorReader(ProcessReader):
         self.cached_points = []
         self.cached_at = 0
         self.cached_world = None
-        self.previous_timers = {}
         try:
             seed = json.loads((HERE / "trickster_detected_positions.json").read_text())
             if seed.get("pid") == pid and time.time() - seed["time"] < 180:
@@ -82,7 +84,6 @@ class DetectorReader(ProcessReader):
         if not (320 <= width <= 8192 and 240 <= height <= 8192):
             raise RuntimeError("Invalid render size")
         points = []
-        fresh = False
         for address in self.detectors:
             try:
                 obj = self.read(address, 0x370)
@@ -91,14 +92,10 @@ class DetectorReader(ProcessReader):
                 count = struct.unpack_from("<i", obj, 0x1DC)[0]
                 timer = struct.unpack_from("<i", obj, 0x1C0)[0]
                 actor = struct.unpack_from("<I", obj, 0x19C)[0]
-                previous = self.previous_timers.get(address, timer)
-                self.previous_timers[address] = timer
-                # A cast resets the countdown; the list remains allocated after
-                # the visual effect has expired. Cache only a witnessed reset.
+                # The list stays allocated after the visual effect expires, so
+                # only a running countdown marks live detector positions.
                 if not (0 < count <= 50 and actor and 0 < timer <= 3600000):
                     continue
-                if timer > previous or self.cached_world != world:
-                    fresh = True
                 for i in range(count):
                     x, y = struct.unpack_from("<hh", obj, 0x2A8 + 4 * i)
                     # Client offsets each detector effect by +10 pixels for its art.
@@ -202,7 +199,7 @@ def main():
                 canvas.create_oval(x - r, y - r, x + r, y + r, outline="#ffe445", width=2)
                 canvas.create_oval(x - 1, y - 1, x + 1, y + 1, fill="#ffe445", outline="")
             label = (
-                f"탐지 스킬 수신 대기 · 종료 Ctrl+Alt+F10"
+                "탐지 스킬 수신 대기 · 종료 Ctrl+Alt+F10"
                 if not snapshot["points"]
                 else f"탐지 위치 {visible}개 · {int(snapshot['age_seconds'])}초 전 · 재탐지로 갱신"
             )

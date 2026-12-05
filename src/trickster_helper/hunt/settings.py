@@ -1,6 +1,7 @@
 """User-configurable hunting settings and per-skill cast policy."""
 
-import json, math
+import json
+import math
 
 from trickster_helper.game.skills import SKILL_KINDS
 from trickster_helper.paths import APP_DIR

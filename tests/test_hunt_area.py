@@ -1,15 +1,16 @@
-import sys, math, unittest
+import math
+import sys
+import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import test_hunt as fixtures
 import trickster_helper.hunt.hunter as h
 import trickster_helper.win32.input as macro
 from trickster_helper.hunt.area import plan_cast
-from trickster_helper.hunt.settings import policy, validate_settings, DEFAULTS
-from trickster_helper.hunt.scheduler import CastScheduler
+from trickster_helper.hunt.settings import DEFAULTS, policy, validate_settings
 from trickster_helper.navigation.terrain import Terrain
-import test_hunt as fixtures
 
 
 def mob(i, x, y, hp=100, **extra):

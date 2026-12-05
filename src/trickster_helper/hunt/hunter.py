@@ -1,24 +1,28 @@
 """Read-only combat state and ordinary input for the analyzed client."""
 
-import math, struct, time, json
+import json
+import math
+import struct
+import time
 from collections import deque
-from trickster_helper.paths import LOG_DIR
+
 from trickster_helper.game.actors import dead_target_snapshot, live_target_snapshot, living, monsters
 from trickster_helper.game.player import hotbar, vitals
 from trickster_helper.game.skills import SkillBook, active_effect_skills
-from trickster_helper.hunt.control import ActionGate, MovementLatch, AimPolicy
+from trickster_helper.hunt.area import cluster_position, plan_cast, select_attack
+from trickster_helper.hunt.control import ActionGate, AimPolicy, MovementLatch
+from trickster_helper.hunt.planner import HuntPlanner, identity
 from trickster_helper.hunt.scheduler import CastScheduler
 from trickster_helper.hunt.settings import load_settings, policy, validate_settings
-from trickster_helper.navigation.geometry import safe_point, clear_of_players, clear_of_monsters, line_clear
 from trickster_helper.loot import (
-    LootCollector,
     DropTracker,
     LootApproach,
-    pickup_ground_safe,
+    LootCollector,
     ground_outside_self,
+    pickup_ground_safe,
 )
-from trickster_helper.hunt.planner import HuntPlanner, identity
-from trickster_helper.hunt.area import plan_cast, select_attack, cluster_position
+from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, line_clear, safe_point
+from trickster_helper.paths import LOG_DIR
 
 
 def signature(slots):
@@ -303,7 +307,7 @@ class Hunter:
             self.path_refresh = now + 0.4
             self.path_cost = sum(
                 22.4 if a[0] != b[0] and a[1] != b[1] else 16
-                for a, b in zip(self.current_path, self.current_path[1:])
+                for a, b in zip(self.current_path, self.current_path[1:], strict=False)
             )
         candidate = None
         obstacles = self.ground_items(state, now)

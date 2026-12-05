@@ -2,10 +2,10 @@
 
 import math
 from dataclasses import dataclass, field
-from trickster_helper.navigation.geometry import safe_point, clear_of_monsters, clear_of_players
-from trickster_helper.navigation.geometry import line_clear
+
 from trickster_helper.hunt.planner import identity
 from trickster_helper.loot import ground_outside_self, pickup_ground_safe
+from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, line_clear, safe_point
 
 
 def active(m):
@@ -92,7 +92,7 @@ def cluster_position(
     else:
         centers = [stand for _, stand in origins]
         radius = min(radius, reach)
-    best = None
+    best = best_score = None
     for center in centers:
         victims = [m for m in local if math.dist(m["position"], center) <= radius]
         if len(victims) < minimum or (best and len(victims) < best.count):
@@ -109,7 +109,7 @@ def cluster_position(
                 continue
             if not clear_of_players(center, players) or not pickup_ground_safe(center, drops):
                 continue
-            for walk, stand in origins:
+            for walk, stand in origins:  # noqa: B007 - walk is read after the for/else
                 if math.dist(center, stand) > reach or not line_clear(terrain, tile(stand), tile(center)):
                     continue
                 # Check the predicted viewport and validate again at cast time.

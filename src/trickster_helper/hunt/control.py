@@ -96,7 +96,7 @@ class CursorIntercept:
             return point
         velocity = (delta[0] / dt, delta[1] / dt)
         if self.velocity is not None:
-            velocity = tuple(0.5 * a + 0.5 * b for a, b in zip(velocity, self.velocity))
+            velocity = tuple(0.5 * a + 0.5 * b for a, b in zip(velocity, self.velocity, strict=False))
         self.velocity = velocity
         lead = (velocity[0] * 0.025, velocity[1] * 0.025)
         length = math.hypot(*lead)

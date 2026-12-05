@@ -4,9 +4,15 @@ Requires the analyzed Trickster client and administrator rights.
 """
 
 import ctypes as c
-from ctypes import wintypes as w
+import json
+import math
+import os
+import queue
+import struct
+import time
+import traceback
 from collections import deque
-import json, math, os, queue, struct, time, traceback
+from ctypes import wintypes as w
 
 from trickster_helper.drill.defense import DrillDefense, DrillHealth
 from trickster_helper.drill.workflow import (

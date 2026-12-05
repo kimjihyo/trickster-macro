@@ -1,6 +1,7 @@
 """Walkable collision grid, sweep routes and A* paths."""
 
-import heapq, math
+import heapq
+import math
 from collections import deque
 
 from trickster_helper.navigation.geometry import line_clear

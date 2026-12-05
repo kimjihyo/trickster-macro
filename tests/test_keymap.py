@@ -1,9 +1,10 @@
-import sys, unittest
+import sys
+import unittest
 from pathlib import Path
 from types import SimpleNamespace
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from trickster_helper.keymap import KeyMapper, validate, should_pause_mouse
+from trickster_helper.keymap import KeyMapper, should_pause_mouse, validate
 
 
 class KeymapTests(unittest.TestCase):

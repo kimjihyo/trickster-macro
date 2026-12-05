@@ -1,13 +1,16 @@
 """Nearby combat detour that preserves the parent drill sweep and counters."""
 
-import json, math, struct, time
+import json
+import math
+import struct
+import time
 from collections import deque
-from pathlib import Path
-from trickster_helper.paths import APP_DIR
+
 from trickster_helper.game.actors import living, monsters
 from trickster_helper.game.player import hotbar, vitals
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner
+from trickster_helper.paths import APP_DIR
 
 
 class DefenseEngine:
