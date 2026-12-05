@@ -226,6 +226,22 @@ class LootApproach:
         self.best_at = now
         self.progress_at = now
 
+    def refuse(self, point, now):
+        """The click guard refused ``point`` (NPC/pet/portal/covered).
+
+        Unlike :meth:`cancel_move` this is not transient: never pick the point
+        again and keep the stall timers running so the approach can give up.
+        """
+        if self.staging and self.goal_point == point:
+            self.staging = False
+        if self.goal_point == point:
+            self.goal = None
+            self.goal_point = None
+        self.repeated[point] = 2
+        if self.waypoint == point:
+            self.waypoint = None
+        self.next_move = now + 0.1
+
     def step(self, now, state, item, terrain, players, close=False, drops=()):
         point = item["position"]
         px, py = state["position"]

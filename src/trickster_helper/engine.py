@@ -193,7 +193,7 @@ class Engine:
             action, point = "blocked", None
         else:
             action, point = navigation.step(
-                now, state, target, self.terrain, self.players, close=True, drops=visible
+                now, state, target, self.terrain, self.players, close=True, drops=visible + self.blockers
             )
         if action == "blocked":
             self.drop_tracker.skip([target], now)
@@ -206,7 +206,10 @@ class Engine:
         if action == "mode":
             self.mouse.tap_key(0x44)
         elif action == "move" and not self.hunter.click_loot_ground(point, state, visible):
-            navigation.cancel_move(point, now)
+            if self.hunter.refused(point):
+                navigation.refuse(point, now)
+            else:
+                navigation.cancel_move(point, now)
 
     def notify(self, text):
         if text != self.text:
@@ -834,6 +837,7 @@ class Engine:
             if (
                 safe_point(point[0] - cx, point[1] - cy, rw, rh)
                 and clear_of_players(point, self.players)
+                and clear_of_actors(point, self.blockers)
                 and (not self.terrain.portals or self.terrain.drill_segment_clear((px, py), point))
             ):
                 candidate = point
@@ -862,6 +866,7 @@ class Engine:
                     if (
                         safe_point(point[0] - cx, point[1] - cy, rw, rh)
                         and clear_of_players(point, self.players)
+                        and clear_of_actors(point, self.blockers)
                         and (not self.terrain.portals or self.terrain.drill_segment_clear((px, py), point))
                     ):
                         candidate = point

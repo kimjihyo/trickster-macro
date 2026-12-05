@@ -179,6 +179,57 @@ class ActorTableTests(unittest.TestCase):
         self.assertEqual(sorted(game.other_characters(state)), [(100, 100), (200, 200), (400, 400)])
 
 
+class RefusedLootClickTests(unittest.TestCase):
+    """Live stall (2026-12-06 01:01:44): the last drop's approach point was on
+    the player's pet, every click was refused, and the hunt sat still for 25 s."""
+
+    def make(self):
+        x, state, items, keys, clicks = test_hunt.PostKillLootTests.make(self)
+        state.update(root=1, map_index=1)
+        pet = dict(kind=4, position=(540, 500), bounds=(-12, -20, 14, 15))
+        x.e.blockers = []
+        x.e.mouse.last_refusal = None
+
+        def tracked(resolve, predict=True):
+            point, latest = resolve()
+            if point is None:
+                return False
+            if not clear_of_actors(point, [pet]):  # what Engine.click_blocked does
+                x.e.mouse.last_refusal = dict(
+                    reason="NPC·펫·캐릭터 위", point=tuple(point), time=__import__("time").time()
+                )
+                return False
+            clicks.append(point)
+            return True
+
+        x.e.mouse.click_tracked = tracked
+        x.e.game.state = lambda: dict(state, root=1, map_index=1)
+        items.append(dict(actor=1, id=1, position=(560, 500), bounds=(-12, -15, 12, 6)))
+        return x, state, items, keys, clicks, pet
+
+    def run_collect(self, x, state, until):
+        t = 10.0
+        with patch.object(h, "monsters", return_value=[]):
+            while t < until and x.collector is not None:
+                x.collect(state, t)
+                t += 0.25
+        return t
+
+    def test_pet_box_is_avoided_when_planning(self):
+        x, state, items, keys, clicks, pet = self.make()
+        x.e.blockers = [pet]
+        self.run_collect(x, state, 13)
+        self.assertTrue(clicks)
+        self.assertTrue(all(clear_of_actors(p, [pet]) for p in clicks))
+
+    def test_refused_clicks_end_in_a_skip_not_a_stall(self):
+        x, state, items, keys, clicks, pet = self.make()  # guard knows the pet, planner does not
+        finished = self.run_collect(x, state, 40)
+        self.assertLess(finished, 10 + 16)  # gave up well before the old 30 s approach limit
+        self.assertIsNone(x.collector)
+        self.assertIn((1, 1), x.tracker.ignored)
+
+
 class EngineClickGuardTests(unittest.TestCase):
     def engine(self):
         case = test_drill_flow.DrillFlow()

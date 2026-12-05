@@ -13,7 +13,7 @@ from trickster_helper.hunt.control import ActionGate, AimPolicy, MovementLatch
 from trickster_helper.hunt.planner import HuntPlanner, identity
 from trickster_helper.hunt.scheduler import CastScheduler
 from trickster_helper.hunt.settings import load_settings, policy, validate_settings
-from trickster_helper.logs import append_jsonl
+from trickster_helper.logs import append_jsonl, log
 from trickster_helper.loot import (
     DropTracker,
     LootApproach,
@@ -40,6 +40,9 @@ TRACED_EVENTS = {
     "move",
     "cluster_move",
 }
+
+
+LOOT_STALL_SECONDS = 15
 
 
 def signature(slots):
@@ -320,7 +323,7 @@ class Hunter:
                 for a, b in zip(self.current_path, self.current_path[1:], strict=False)
             )
         candidate = None
-        obstacles = self.ground_items(state, now)
+        obstacles = self.ground_items(state, now) + self.blockers()
 
         def safe_waypoint(tile):
             x, y = tile
@@ -516,6 +519,23 @@ class Hunter:
         self.e.mouse.click(point, state)
         return True
 
+    def blockers(self):
+        """NPC/pet/player boxes kept by the engine (empty in unit-test engines)."""
+        return list(getattr(self.e, "blockers", None) or [])
+
+    def refused(self, point):
+        """Whether the last failed ground click was refused by the click guard."""
+        refusal = getattr(self.e.mouse, "last_refusal", None)
+        return bool(refusal) and tuple(refusal["point"]) == tuple(point) and time.time() - refusal["time"] < 2
+
+    def loot_stalled(self, keys, now):
+        """True once the same drops have stayed uncollected for LOOT_STALL_SECONDS."""
+        if not keys or keys != getattr(self, "stall_keys", None):
+            self.stall_keys = keys
+            self.stall_since = now
+            return False
+        return now - self.stall_since >= LOOT_STALL_SECONDS
+
     def collect(self, state, now):
         items = self.tracker.eligible(self.ground_items(state, now), now)
         keys = {identity(i) for i in items}
@@ -538,6 +558,23 @@ class Hunter:
                 ],
             )
         self.loot_seen = keys
+        if self.loot_stalled(keys, now):
+            self.tracker.skip(items, now)
+            self.e.loot_skipped = getattr(self.e, "loot_skipped", 0) + len(items)
+            self.record(
+                "loot_skip",
+                now,
+                reason=f"{LOOT_STALL_SECONDS}초 동안 줍기 진전 없음",
+                items=[dict(key=identity(i), position=i["position"]) for i in items],
+            )
+            log.warning(
+                "줍기 %d초 정체 — 아이템 %d개를 건너뛰고 사냥을 계속합니다.", LOOT_STALL_SECONDS, len(items)
+            )
+            self.collector = None
+            self.loot_navigation = None
+            self.loot_sites.clear()
+            self.e.pickup_target = None
+            return False
         if not self.collector and items:
             self.collector = LootCollector(now, quick=True)
             self.collector_accounted = 0
@@ -578,7 +615,7 @@ class Hunter:
             target, self.loot_navigation = LootApproach.select(items, position, self.loot_navigation, now)
             key = identity(target)
             self.e.pickup_target = target.copy()
-            obstacles = self.ground_items(state, now) + [m for m in self.mobs if living(m)]
+            obstacles = self.ground_items(state, now) + [m for m in self.mobs if living(m)] + self.blockers()
             action, point = self.loot_navigation[1].step(
                 now, state, target, self.e.terrain, self.players, close=True, drops=obstacles
             )
@@ -592,6 +629,8 @@ class Hunter:
                         self.next_input = now + 0.2
                         self.loot_still_since = now
                         self.record("loot_approach", now, point=point)
+                    elif self.refused(point):
+                        self.loot_navigation[1].refuse(point, now)
                     else:
                         self.loot_navigation[1].cancel_move(point, now)
                 elif action == "blocked":
@@ -982,7 +1021,7 @@ class Hunter:
                     for m in eligible
                     if math.dist(m["position"], self.defense_anchor) <= self.defense_radius
                 ]
-            drops = self.ground_items(state, now)
+            drops = self.ground_items(state, now) + self.blockers()
             count = decision.plan["count"] if decision.skill == skill else 0
             plan = cluster_position(
                 skill,
