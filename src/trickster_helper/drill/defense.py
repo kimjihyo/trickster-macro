@@ -220,6 +220,8 @@ class DrillDefense:
         e.mouse.button(False)
         e.controller.held = False
         e.notify("주변 몬스터 대응 중 — 처치 후 현재 드릴 경로로 복귀합니다.")
+        if hasattr(e, "trace"):
+            e.trace("defense_start", monsters=len(mobs), anchor=self.anchor)
 
     def nearby_threat(self, state, now):
         e = self.e
@@ -257,6 +259,8 @@ class DrillDefense:
             )
             e.targets[e.index :] = remaining[first:] + remaining[:first]
         self.last_return = dict(reason=reason, position=pos, anchor=self.anchor)
+        if hasattr(e, "trace"):
+            e.trace("defense_end", reason=reason, anchor=self.anchor)
         self.kills += self.hunter.kills
         self.hunter = None
         self.stage = "idle"

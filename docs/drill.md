@@ -9,6 +9,9 @@
 4. 드릴이 끝나면 `LootCollector`로 드롭을 줍습니다. → [loot](loot.md)
 5. 다음 순회 지점(`Terrain.route`, 지그재그)까지 경로를 찾아 화면 안의 안전한 지점을 클릭합니다.
 
+## 기록
+`Engine.trace` → `drill-events.jsonl`. 드릴 클릭마다 결과가 하나씩 남습니다. `drill_done`(게이지 여부), `defer`(사유), `loot_walk`, `mode_tap`(D키 사유)입니다. 드릴 모드에서 클릭했는데 게이지 없이 대기로 돌아오면(`no_gauge`) 엔진은 완료로 셉니다. 이 경우 `helper.log`에도 남고, 개수는 `status.json`의 `drill_no_gauge_requests`에 쌓입니다. "드릴 없이 짧게 움직임" 같은 신고는 이 기록으로 줍기 이동인지, 게이지 없는 요청인지, 보류인지 구분합니다.
+
 ## 실수하기 쉬운 부분
 - **고아 요청**: 방어 시작, 일시정지, 재시도는 `pending`을 지웁니다. 이때 게임은 phase 1을 계속 보고할 수 있습니다. 드릴 모드가 꺼져 있으면 즉시, 켜져 있으면 캐릭터가 1초간 멈춰 있을 때 phase 0으로 봅니다. 이 처리가 없으면 영원히 기다립니다. (`orphan_request`, 회귀 테스트 `test_resume_and_loot_regressions.py`)
 - **방어 블랙리스트**: 사냥 쪽에서 포기한 몬스터는 `DrillDefense.blacklist`에 20초 동안 남습니다. 방어가 끝날 때마다 지워지면 같은 몬스터 때문에 드릴이 다시 멈춥니다.

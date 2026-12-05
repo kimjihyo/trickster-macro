@@ -27,7 +27,7 @@ from trickster_helper.drill.workflow import (
 from trickster_helper.game.actors import monsters
 from trickster_helper.game.client import PET_KIND, Game
 from trickster_helper.hunt.hunter import Hunter
-from trickster_helper.logs import log, write_status
+from trickster_helper.logs import append_jsonl, log, write_status
 from trickster_helper.loot import (
     DropTracker,
     LootApproach,
@@ -101,6 +101,8 @@ class Engine:
         self.players_at = 0
         self.blockers = []
         self.map_retry_at = 0
+        self.session = time.time_ns()
+        self.empty_requests = 0
         self.late_check_at = 0
         self.overlay_info = {}
         self.overlay_hwnd = 0
@@ -162,6 +164,7 @@ class Engine:
             return True
         if action == "skip":
             failed = self.loot.exhausted(near)
+            self.trace("loot_skip", items=[i["position"] for i in failed])
             self.drop_tracker.skip(failed, now)
             self.loot_skipped += len(failed)
             items = [item for item in items if item not in failed]
@@ -196,6 +199,14 @@ class Engine:
             action, point = navigation.step(
                 now, state, target, self.terrain, self.players, close=True, drops=visible + self.blockers
             )
+        self.trace(
+            "loot_walk",
+            action=action,
+            point=point,
+            item=target["position"],
+            distance=round(math.dist(target["position"], state["position"]), 1),
+            reason=navigation.failure_reason if action == "blocked" else None,
+        )
         if action == "blocked":
             self.drop_tracker.skip([target], now)
             self.loot_skipped += 1
@@ -322,7 +333,32 @@ class Engine:
         if self.terrain is not None and self.mode == "drill":
             self.mouse.drill_map = (self.map_index, self.terrain)
 
-    def defer_drill_target(self, now):
+    def trace(self, event, **details):
+        """One line per drill decision in drill-events.jsonl (bug reports)."""
+        state = self.last_state or {}
+        append_jsonl(
+            "drill-events.jsonl",
+            dict(
+                event=event,
+                time=round(time.monotonic(), 3),
+                session=self.session,
+                map=state.get("map_index"),
+                position=state.get("position"),
+                drill_mode=state.get("drill_mode"),
+                phase=state.get("phase"),
+                actor_phase=state.get("actor_phase"),
+                **details,
+            ),
+        )
+
+    def defer_drill_target(self, now, reason="unspecified"):
+        if self.index < len(self.targets):
+            self.trace(
+                "defer",
+                reason=reason,
+                target=self.targets[self.index],
+                pending=self.pending["point"] if self.pending else None,
+            )
         self.deferred_targets.add(self.targets[self.index])
         self.skipped = len(self.deferred_targets)
         self.index += 1
@@ -611,6 +647,7 @@ class Engine:
                 self.reset_drill_mode = False
             elif not state.get("gauge_visible") and state["actor_phase"] in (0, 1):
                 self.mouse.tap_key(0x44)
+                self.trace("mode_tap", reason="reset_stuck_request")
                 self.retry_at = now + 0.7
                 return
         if self.defense.stage != "idle" or state["phase"] != 0:
@@ -674,6 +711,8 @@ class Engine:
                 }
             self.was_active = True
             self.active_at = now
+            if self.pending is not None:
+                self.pending["gauge"] = True
             if instant_mode(state):
                 self.cycle_instant = True
                 self.mouse.button(False)
@@ -705,6 +744,25 @@ class Engine:
                 self.instant_attempts += 1
             self.events.put(("attempt", self.attempts))
             if self.pending:
+                outcome = (
+                    "crazy" if self.cycle_instant else "gauge" if self.pending.get("gauge") else "no_gauge"
+                )
+                if outcome == "no_gauge":
+                    # The character walked to the spot but the client never drilled.
+                    self.empty_requests += 1
+                    log.info(
+                        "드릴 요청이 게이지 없이 끝남 (지점 %s, 누적 %d)",
+                        self.pending["point"],
+                        self.empty_requests,
+                    )
+                self.trace(
+                    "drill_done",
+                    outcome=outcome,
+                    point=self.pending["point"],
+                    elapsed=round(now - self.pending["time"], 2),
+                    life=(self.pending.get("life"), state.get("life")),
+                    retry=self.pending.get("retry"),
+                )
                 if self.index < len(self.targets):
                     gx, gy = self.targets[self.index]
                     px, py = state["position"]
@@ -753,6 +811,7 @@ class Engine:
             self.mouse.button(False)
             self.controller.held = False
             self.mouse.tap_key(0x44)
+            self.trace("mode_tap", reason="restore", retries=self.mode_guard.retries)
             self.pending = None
             self.ready_at = now + 0.08
             self.notify(f"드릴 모드 자동 복구 중 ({self.mode_guard.retries}/3)")
@@ -772,7 +831,7 @@ class Engine:
             tx, ty = self.pending["point"]
             distance = math.hypot(px - tx, py - ty)
             if not clear_of_players((tx, ty), self.players):
-                self.defer_drill_target(now)
+                self.defer_drill_target(now, "player_on_spot")
                 return
             if distance < self.pending["distance"] - 4:
                 self.pending["distance"] = distance
@@ -780,15 +839,16 @@ class Engine:
             if distance <= 20 and now - self.pending["time"] > 0.7:
                 if self.pending["retry"] == 0:
                     if self.mouse.click(self.pending["point"], state) is False:
-                        self.defer_drill_target(now)
+                        self.defer_drill_target(now, "retry_click_refused")
                         return
+                    self.trace("retry_click", point=self.pending["point"], drill_mode_ok=state["drill_mode"])
                     self.pending["retry"] = 1
                     self.pending["time"] = now
                 else:
-                    self.defer_drill_target(now)
+                    self.defer_drill_target(now, "arrived_without_drilling")
                     return
             elif now - self.pending["moved"] > 1.5:
-                self.defer_drill_target(now)
+                self.defer_drill_target(now, "walk_stalled")
             return
         if self.index >= len(self.targets):
             if self.continuous_drill:
@@ -806,7 +866,7 @@ class Engine:
         px, py = state["position"]
         start = (px // 16, py // 16)
         if not clear_of_players((goal[0] * 16 + 8, goal[1] * 16 + 8), self.players):
-            self.defer_drill_target(now)
+            self.defer_drill_target(now, "player_on_target")
             return
         path = self.terrain.path(start, goal)
         if len(path) > 7:
@@ -826,7 +886,7 @@ class Engine:
                 self.targets[self.index], self.targets[best_index] = self.targets[best_index], goal
                 goal = self.targets[self.index]
         if not path:
-            self.defer_drill_target(now)
+            self.defer_drill_target(now, "no_path")
             return
         candidate = None
         rw, rh = state["render"]
@@ -875,12 +935,12 @@ class Engine:
                 if candidate:
                     self.targets[self.index], self.targets[new_index] = goal, self.targets[self.index]
             if candidate is None:
-                self.defer_drill_target(now)
+                self.defer_drill_target(now, "no_visible_spot")
                 self.wait_or_pause("화면에서 클릭 가능한 다음 지점 탐색 중")
                 return
         before = {(item["actor"], item["id"]) for item in self.scan_items(state, now)}
         if self.mouse.click(candidate, state) is False:
-            self.defer_drill_target(now)
+            self.defer_drill_target(now, "click_refused")
             return
         self.pending = {
             "point": candidate,
@@ -895,6 +955,13 @@ class Engine:
             "drop_seen": False,
             "items_before": before,
         }
+        self.trace(
+            "click",
+            point=candidate,
+            goal=goal,
+            on_route=math.dist(candidate, (goal[0] * 16 + 8, goal[1] * 16 + 8)) <= 20,
+            refusal=getattr(self.mouse, "last_refusal", None),
+        )
 
     def focus_game(self, timeout=1.0):
         """Bring the game (or its Magpie scaled window) to the front.
@@ -1040,6 +1107,7 @@ class Engine:
             "mouse_held": self.mouse.held,
             "last_click_refusal": getattr(self.mouse, "last_refusal", None),
             "nearby_blockers": len(self.blockers),
+            "drill_no_gauge_requests": self.empty_requests,
             "pickups": self.pickups,
             "pickup_keys": self.pickup_keys,
             "collecting": self.loot is not None,
