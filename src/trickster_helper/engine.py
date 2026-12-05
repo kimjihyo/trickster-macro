@@ -1,10 +1,11 @@
-"""Memory-guided map sweep. ReadProcessMemory + ordinary mouse input only.
-Ctrl+Alt+F8: start/pause. Ctrl+Alt+F9: three-drill trial. F10: stop and release mouse.
-Requires the analyzed Trickster client and administrator rights.
+"""Worker loop for auto-drill and auto-hunt.
+
+Reads the client with ReadProcessMemory and acts only through ordinary mouse
+and keyboard input. Started and stopped from the helper window or the in-game
+overlay; ESC in the game stops the current run. Requires the analyzed
+Trickster client and administrator rights.
 """
 
-import ctypes as c
-import json
 import math
 import os
 import queue
@@ -12,7 +13,6 @@ import struct
 import time
 import traceback
 from collections import deque
-from ctypes import wintypes as w
 
 from trickster_helper.drill.defense import DrillDefense, DrillHealth
 from trickster_helper.drill.workflow import (
@@ -27,6 +27,7 @@ from trickster_helper.drill.workflow import (
 from trickster_helper.game.actors import monsters
 from trickster_helper.game.client import Game
 from trickster_helper.hunt.hunter import Hunter
+from trickster_helper.logs import log, write_status
 from trickster_helper.loot import (
     DropTracker,
     LootApproach,
@@ -36,13 +37,10 @@ from trickster_helper.loot import (
 )
 from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, safe_point
 from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
-from trickster_helper.paths import APP_DIR
+from trickster_helper.paths import STATUS_FILE
 from trickster_helper.win32.api import u
 from trickster_helper.win32.input import Mouse
 from trickster_helper.win32.process import find_game
-
-HERE = APP_DIR
-LOG = HERE / "trickster_drill_macro_status.json"
 
 
 class Engine:
@@ -88,7 +86,7 @@ class Engine:
         self.mode_restores = 0
         self.mode = "hunt"
         self.hunter = Hunter(self)
-        self.keymapper = None
+        self.input_guard = None
         self.hunt_editor_open = False
         self.hunt_editor_error = ""
         self.drop_tracker = DropTracker()
@@ -175,7 +173,7 @@ class Engine:
         self.pickup_target = None
         self.ready_at = now
         if self.finish_trial:
-            self.pause("3회 시범 및 자동 줍기 완료. 계속하려면 게임에서 Ctrl+Alt+F8.")
+            self.pause("3회 시범 및 자동 줍기 완료. 계속하려면 [자동 드릴 시작]을 누르세요.")
         return not self.running
 
     def approach_drill_drop(self, state, now, items, visible):
@@ -204,6 +202,8 @@ class Engine:
             navigation.cancel_move(point, now)
 
     def notify(self, text):
+        if text != self.text:
+            log.info(text)
         self.text = text
         self.events.put(("message", text))
 
@@ -227,6 +227,8 @@ class Engine:
         self.wait_reason = text
 
     def pause(self, text):
+        if self.running:
+            log.warning("정지: %s (모드 %s, 위치 %s)", text, self.mode, self.last_state.get("position"))
         self.retry_at = 0
         self.wait_reason = ""
         self.reset_drill_mode = False
@@ -283,7 +285,7 @@ class Engine:
         self.previous_crazy = False
         self.events.put(("terrain", (self.terrain, self.targets, state["position"])))
         self.notify(
-            f"준비 완료: {len(self.targets):,}개 지점 / 이동 가능 영역 {len(self.terrain.reachable):,}칸. 게임에서 Ctrl+Alt+F8. 드릴 모드는 자동 전환합니다."
+            f"준비 완료: {len(self.targets):,}개 지점 / 이동 가능 영역 {len(self.terrain.reachable):,}칸. [자동 드릴 시작] 또는 [자동 사냥 시작]을 누르세요."
         )
         if self.mode == "hunt":
             self.hunter.prepare(state)
@@ -352,14 +354,14 @@ class Engine:
 
     def toggle(self, trial=None):
         if self.running:
-            self.pause("일시정지 — Ctrl+Alt+F8로 재개")
+            self.pause("일시정지했습니다.")
             return
         continuous = self.mode == "drill" and trial is None
         if not self.terrain and not continuous:
             self.notify("먼저 [지도 읽기 / 경로 준비]를 누르세요.")
             return
         if not self.mouse.foreground() and not continuous:
-            self.notify("게임 창을 클릭한 뒤 Ctrl+Alt+F8을 누르세요.")
+            self.notify("게임 창을 앞으로 가져오지 못했습니다. 게임 창을 클릭한 뒤 다시 시작하세요.")
             return
         if self.mode == "hunt":
             try:
@@ -500,7 +502,7 @@ class Engine:
                 return
             if (
                 self.wait_reason == "직접 입력 대기"
-                and now - getattr(self.keymapper, "last_physical_input", 0) < 3
+                and now - getattr(self.input_guard, "last_physical_input", 0) < 3
             ):
                 return
         if state["world"] != self.world or state["map_index"] != self.map_index:
@@ -859,115 +861,172 @@ class Engine:
             "items_before": before,
         }
 
+    def focus_game(self, timeout=1.0):
+        """Bring the game (or its Magpie scaled window) to the front.
+
+        Start buttons live in the helper's own window, which holds the focus
+        when clicked; Windows allows the foreground process to hand it over.
+        """
+        if self.mouse.foreground():
+            return True
+        u.SetForegroundWindow(self.mouse.scaled_window() or self.hwnd)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.mouse.foreground():
+                return True
+            time.sleep(0.03)
+        return self.mouse.foreground()
+
+    def start_activity(self, mode, trial):
+        """Start ``mode`` (optionally as a trial), or pause it if it is running."""
+        if self.running and self.mode == mode and not trial:
+            self.pause("일시정지했습니다.")
+            return
+        if self.mode != mode:
+            self.pause("동작 모드 변경")
+            self.mode = mode
+            self.hunter = Hunter(self)
+            if mode == "drill" and not trial:
+                self.world = None
+            else:
+                self.prepare(32)
+            self.events.put(("mode", mode))
+        elif mode != "drill" or trial:
+            current = self.game.state()
+            if current["world"] != self.world or current["map_index"] != self.map_index:
+                self.prepare(32)
+        if self.running:
+            self.pause("시범 실행 준비")
+        if not self.focus_game():
+            self.notify("게임 창을 앞으로 가져오지 못했습니다. 게임 창을 클릭한 뒤 다시 시작하세요.")
+            return
+        self.toggle(trial)
+
+    def handle_command(self, cmd, value):
+        if cmd == "prepare":
+            self.wait_or_pause("지형 읽는 중")
+            self.world = None
+            self.route_spacing = value
+            if not self.continuous_drill:
+                self.prepare(value)
+        elif cmd == "pause":
+            self.pause("정지 — 마우스 버튼 해제됨")
+        elif cmd == "stop":
+            if self.running:
+                self.pause(f"{value} — 자동 {'드릴' if self.mode == 'drill' else '사냥'}을 종료했습니다.")
+        elif cmd == "manual_pause":
+            if self.continuous_drill:
+                self.wait_or_pause("직접 입력 대기", 3)
+            else:
+                self.pause("직접 조작으로 일시정지 — " + (value or "입력 감지"))
+        elif cmd == "hunt_refresh":
+            self.wait_or_pause("사냥 스킬 정보 읽는 중")
+            self.hunter.inspect_skills(self.game.state())
+            self.notify("사냥 스킬 정보를 읽었습니다. 사용 스킬을 설정하세요.")
+        elif cmd == "hunt_apply":
+            self.wait_or_pause("사냥 설정을 적용했습니다.")
+            self.hunter.apply_settings(value)
+        elif cmd == "mode":
+            self.pause("동작 모드 변경")
+            self.mode = value
+            self.hunter = Hunter(self)
+            self.prepare(32)
+        elif cmd == "activity":
+            self.start_activity(*value)
+        elif cmd == "emergency":
+            self.pause("긴급정지 — 마우스 버튼 해제됨")
+        elif cmd == "close":
+            self.closed = True
+
+    def reconnect_if_closed(self):
+        """Return False when the game window is gone and the run should end."""
+        if u.IsWindow(self.hwnd):
+            return True
+        if not self.continuous_drill:
+            self.pause("게임 창이 닫혔습니다.")
+            return False
+        self.wait_or_pause("게임 창 다시 연결 대기")
+        hwnd, pid = find_game()
+        game = Game(pid)
+        self.game.close()
+        self.game = game
+        self.hwnd = hwnd
+        self.mouse = Mouse(hwnd)
+        self.world = None
+        return True
+
+    def status_report(self, state):
+        guard = self.input_guard
+        return {
+            "running": self.running,
+            "mode": self.mode,
+            **self.hunter.report(),
+            **self.defense.report(),
+            "message": self.text,
+            "attempts": self.attempts,
+            "target_index": self.index,
+            "manual_input_guard": bool(guard and guard.mouse_guard_installed),
+            "input_guard_error": guard.error if guard else "",
+            "last_stop": self.last_stop,
+            "stop_history": list(self.stop_history),
+            "pickup_target": self.pickup_target,
+            "completions_per_minute": self.completion_rate.sample(time.monotonic(), self.attempts),
+            "trial_limit": self.trial,
+            "trial_start_count": getattr(self, "trial_start", 0),
+            "drill_portal_regions": self.terrain.portals if self.mode == "drill" and self.terrain else (),
+            "drill_health": self.drill_health.health,
+            "drill_health_events": list(self.drill_health.events),
+            "drill_health_error": self.drill_health.error,
+            "drill_wait_reason": self.wait_reason,
+            "drill_portal_escape": self.portal_escape["waypoint"] if self.portal_escape else None,
+            "last_mouse_event": guard.last_mouse_event if guard else {},
+            "overlay": self.overlay_info,
+            "hunt_editor_open": self.hunt_editor_open,
+            "hunt_editor_error": self.hunt_editor_error,
+            "target_count": len(self.targets),
+            "surveyed_sites": self.index - len(self.deferred_targets),
+            "skipped": self.skipped,
+            "mouse_held": self.mouse.held,
+            "pickups": self.pickups,
+            "pickup_keys": self.pickup_keys,
+            "collecting": self.loot is not None,
+            "loot_skipped": self.loot_skipped,
+            "nearby_characters": len(self.players),
+            "crazy_events": self.crazy_events,
+            "instant_attempts": self.instant_attempts,
+            "mode_restores": self.mode_restores,
+            "mode_restore_retries": self.mode_guard.retries,
+            "overlay_pid": os.getpid(),
+            "time": time.time(),
+            **state,
+        }
+
     def run(self):
         try:
             self.hwnd, pid = find_game()
             self.game = Game(pid)
             self.mouse = Mouse(self.hwnd)
+            log.info("게임 연결: pid=%s hwnd=%s", pid, self.hwnd)
             try:
                 self.prepare(32)
             except OSError, ValueError, RuntimeError, struct.error:
                 if self.mode != "drill":
                     raise
                 self.notify("지형 준비 대기 · 드릴 시작 시 자동으로 다시 확인합니다.")
-            registered = []
-            for ident, key, mods in [(1, 0x77, 0x4003), (2, 0x78, 0x4003), (3, 0x79, 0x4000)]:
-                if not u.RegisterHotKey(None, ident, mods, key):
-                    raise RuntimeError(f"F{key - 0x6F} 단축키 등록에 실패했습니다. 다른 매크로를 종료하세요.")
-                registered.append(ident)
+            state = {}
             while not self.closed:
                 while not self.commands.empty():
                     cmd, value = self.commands.get()
                     try:
-                        if cmd == "prepare":
-                            self.wait_or_pause("지형 읽는 중")
-                            self.world = None
-                            self.route_spacing = value
-                            if not self.continuous_drill:
-                                self.prepare(value)
-                        elif cmd == "pause":
-                            self.pause("정지 — 마우스 버튼 해제됨")
-                        elif cmd == "manual_pause":
-                            if self.continuous_drill:
-                                self.wait_or_pause("직접 입력 대기", 3)
-                            else:
-                                self.pause(
-                                    "직접 조작으로 일시정지 — "
-                                    + (self.keymapper.last_input_reason if self.keymapper else "입력 감지")
-                                )
-                        elif cmd == "hunt_refresh":
-                            self.wait_or_pause("사냥 스킬 정보 읽는 중")
-                            self.hunter.inspect_skills(self.game.state())
-                            self.notify("사냥 스킬 정보를 읽었습니다. 사용 스킬을 설정하세요.")
-                        elif cmd == "hunt_apply":
-                            self.wait_or_pause("사냥 설정을 적용했습니다.")
-                            self.hunter.apply_settings(value)
-                        elif cmd == "mode":
-                            self.pause("동작 모드 변경")
-                            self.mode = value
-                            self.hunter = Hunter(self)
-                            self.prepare(32)
-                        elif cmd == "activity":
-                            mode, trial = value
-                            if self.running and self.mode == mode and not trial:
-                                self.pause("오버레이에서 일시정지했습니다.")
-                            else:
-                                if self.mode != mode:
-                                    self.pause("동작 모드 변경")
-                                    self.mode = mode
-                                    self.hunter = Hunter(self)
-                                    if mode == "drill" and not trial:
-                                        self.world = None
-                                    else:
-                                        self.prepare(32)
-                                    self.events.put(("mode", mode))
-                                elif mode != "drill" or trial:
-                                    current = self.game.state()
-                                    if (
-                                        current["world"] != self.world
-                                        or current["map_index"] != self.map_index
-                                    ):
-                                        self.prepare(32)
-                                if self.running:
-                                    self.pause("시범 실행 준비")
-                                self.toggle(trial)
-                        elif cmd == "keys":
-                            if self.keymapper:
-                                self.keymapper.set_enabled(not self.keymapper.enabled)
-                        elif cmd == "emergency":
-                            self.pause("긴급정지 — 마우스 버튼 해제됨")
-                            if self.keymapper:
-                                self.keymapper.set_enabled(False)
-                        elif cmd == "close":
-                            self.closed = True
+                        self.handle_command(cmd, value)
                     except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                        log.warning("명령 %s 처리 실패: %s", cmd, exc)
                         self.wait_or_pause("요청한 작업 재확인 · " + str(exc))
-                message = w.MSG()
-                while u.PeekMessageW(c.byref(message), None, 0, 0, 1):
-                    if message.message == 0x312:
-                        if message.wParam == 3:
-                            self.pause("긴급정지 — 마우스 버튼 해제됨")
-                            if self.keymapper:
-                                self.keymapper.set_enabled(False)
-                        elif message.wParam == 2:
-                            self.toggle(3)
-                        elif message.wParam == 1:
-                            self.toggle()
                 if self.closed:
                     break
                 try:
-                    if not u.IsWindow(self.hwnd):
-                        if not self.continuous_drill:
-                            self.pause("게임 창이 닫혔습니다.")
-                            break
-                        self.wait_or_pause("게임 창 다시 연결 대기")
-                        hwnd, pid = find_game()
-                        game = Game(pid)
-                        self.game.close()
-                        self.game = game
-                        self.hwnd = hwnd
-                        self.mouse = Mouse(hwnd)
-                        self.world = None
+                    if not self.reconnect_if_closed():
+                        break
                     self.mouse.flush_releases()
                     state = self.game.state()
                     if self.running:
@@ -979,68 +1038,16 @@ class Engine:
                     state = self.last_state
                     time.sleep(0.2)
                 if time.monotonic() - self.last_log > 0.25:
-                    report = {
-                        "running": self.running,
-                        "mode": self.mode,
-                        **self.hunter.report(),
-                        **self.defense.report(),
-                        "message": self.text,
-                        "attempts": self.attempts,
-                        "target_index": self.index,
-                        "keymap_enabled": bool(self.keymapper and self.keymapper.enabled),
-                        "keymap_count": len(self.keymapper.rules) if self.keymapper else 0,
-                        "keymap_error": self.keymapper.error if self.keymapper else "",
-                        "manual_input_guard": bool(self.keymapper and self.keymapper.mouse_guard_installed),
-                        "last_stop": self.last_stop,
-                        "stop_history": list(self.stop_history),
-                        "pickup_target": self.pickup_target,
-                        "completions_per_minute": self.completion_rate.sample(
-                            time.monotonic(), self.attempts
-                        ),
-                        "trial_limit": self.trial,
-                        "trial_start_count": getattr(self, "trial_start", 0),
-                        "drill_portal_regions": self.terrain.portals
-                        if self.mode == "drill" and self.terrain
-                        else (),
-                        "drill_health": self.drill_health.health,
-                        "drill_health_events": list(self.drill_health.events),
-                        "drill_health_error": self.drill_health.error,
-                        "drill_wait_reason": self.wait_reason,
-                        "drill_portal_escape": self.portal_escape["waypoint"] if self.portal_escape else None,
-                        "last_mouse_event": self.keymapper.last_mouse_event if self.keymapper else {},
-                        "overlay": self.overlay_info,
-                        "hunt_editor_open": self.hunt_editor_open,
-                        "hunt_editor_error": self.hunt_editor_error,
-                        "target_count": len(self.targets),
-                        "surveyed_sites": self.index - len(self.deferred_targets),
-                        "skipped": self.skipped,
-                        "mouse_held": self.mouse.held,
-                        "pickups": self.pickups,
-                        "pickup_keys": self.pickup_keys,
-                        "collecting": self.loot is not None,
-                        "loot_skipped": self.loot_skipped,
-                        "nearby_characters": len(self.players),
-                        "crazy_events": self.crazy_events,
-                        "instant_attempts": self.instant_attempts,
-                        "mode_restores": self.mode_restores,
-                        "mode_restore_retries": self.mode_guard.retries,
-                        "overlay_pid": os.getpid(),
-                        "time": time.time(),
-                        **state,
-                    }
-                    LOG.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
+                    report = self.status_report(state)
+                    write_status(STATUS_FILE, report)
                     self.events.put(("state", report))
                     self.last_log = time.monotonic()
                 time.sleep(0.015)
         except Exception:
+            log.exception("엔진 오류로 종료")
             self.events.put(("error", traceback.format_exc()))
-            LOG.write_text(
-                json.dumps({"running": False, "error": traceback.format_exc()}, ensure_ascii=False, indent=2),
-                encoding="utf-8",
-            )
+            write_status(STATUS_FILE, {"running": False, "error": traceback.format_exc()})
         finally:
-            for ident in locals().get("registered", []):
-                u.UnregisterHotKey(None, ident)
             if hasattr(self, "mouse"):
                 try:
                     self.mouse.button(False)

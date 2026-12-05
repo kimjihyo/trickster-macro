@@ -1,8 +1,6 @@
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 from trickster_helper.hunt.planner import HuntPlanner, identity
 from trickster_helper.hunt.scheduler import CastScheduler
 from trickster_helper.hunt.settings import DEFAULTS, policy, validate_settings

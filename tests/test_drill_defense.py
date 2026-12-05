@@ -1,11 +1,9 @@
 import queue
-import sys
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 from trickster_helper.drill.defense import DefenseEngine, DrillDefense
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner

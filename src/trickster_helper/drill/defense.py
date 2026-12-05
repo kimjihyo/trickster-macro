@@ -10,7 +10,8 @@ from trickster_helper.game.actors import living, monsters
 from trickster_helper.game.player import hotbar, vitals
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner
-from trickster_helper.paths import APP_DIR
+from trickster_helper.logs import log
+from trickster_helper.paths import LOG_DIR
 
 
 class DefenseEngine:
@@ -36,7 +37,7 @@ class DefenseEngine:
 
 
 class DrillHealth:
-    death_log = APP_DIR / "trickster_drill_deaths.jsonl"
+    death_log = LOG_DIR / "drill_deaths.jsonl"
 
     def __init__(self):
         self.health = {}
@@ -131,7 +132,9 @@ class DrillHealth:
                 engine.mouse.button(False)
                 engine.controller.held = False
                 self.record("death_observed", state, stage)
+                log.warning("캐릭터 사망 감지 (위치 %s, 방어 단계 %s)", state["position"], stage)
                 try:
+                    self.death_log.parent.mkdir(parents=True, exist_ok=True)
                     with self.death_log.open("a", encoding="utf-8") as stream:
                         stream.write(json.dumps(list(self.events), ensure_ascii=False) + "\n")
                 except OSError as exc:

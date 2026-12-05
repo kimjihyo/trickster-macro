@@ -1,6 +1,5 @@
 """Read-only combat state and ordinary input for the analyzed client."""
 
-import json
 import math
 import struct
 import time
@@ -14,6 +13,7 @@ from trickster_helper.hunt.control import ActionGate, AimPolicy, MovementLatch
 from trickster_helper.hunt.planner import HuntPlanner, identity
 from trickster_helper.hunt.scheduler import CastScheduler
 from trickster_helper.hunt.settings import load_settings, policy, validate_settings
+from trickster_helper.logs import append_jsonl
 from trickster_helper.loot import (
     DropTracker,
     LootApproach,
@@ -22,7 +22,6 @@ from trickster_helper.loot import (
     pickup_ground_safe,
 )
 from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, line_clear, safe_point
-from trickster_helper.paths import LOG_DIR
 
 
 def signature(slots):
@@ -127,12 +126,7 @@ class Hunter:
             entry = dict(
                 entry, position=self.e.last_state.get("position") if hasattr(self.e, "last_state") else None
             )
-            try:
-                LOG_DIR.mkdir(parents=True, exist_ok=True)
-                with (LOG_DIR / "loot-events.jsonl").open("a", encoding="utf-8") as log:
-                    log.write(json.dumps(entry, ensure_ascii=False) + "\n")
-            except OSError:
-                pass
+            append_jsonl("loot-events.jsonl", entry)
 
     def read_active_buffs(self, state):
         try:

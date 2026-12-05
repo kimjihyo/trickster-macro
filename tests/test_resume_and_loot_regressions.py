@@ -2,13 +2,11 @@
 
 import itertools
 import math
-import sys
 import unittest
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import test_drill_flow
 from trickster_helper.drill.defense import DrillDefense
 from trickster_helper.loot import LootApproach

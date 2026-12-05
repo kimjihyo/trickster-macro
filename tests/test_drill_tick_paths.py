@@ -1,10 +1,8 @@
 """Engine.tick paths not covered by test_drill_flow: crazy bonus and re-routing."""
 
-import sys
 import unittest
-from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import test_drill_flow
 from trickster_helper.navigation.terrain import Terrain
 

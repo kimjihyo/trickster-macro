@@ -7,18 +7,16 @@ and pins the decoded result, so refactors cannot silently change parsing.
 
 import json
 import struct
-import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import trickster_helper.engine as macro
 import trickster_helper.game.skills as game_skills
 import trickster_helper.hunt.hunter as hunt
 import trickster_helper.hunt.settings as skills
-import trickster_helper.keymap as keymap
 
 BASE = 0x400000
 
@@ -647,30 +645,6 @@ class SettingsPersistenceTests(unittest.TestCase):
         ):
             with self.subTest(**override), self.assertRaises(ValueError):
                 skills.validate_settings({"skills": {"1": override}})
-
-    def test_keymap_save_writes_validated_rules(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "keys.json"
-            mapper = object.__new__(keymap.KeyMapper)
-            mapper.held = {}
-            mapper.enabled = True
-            mapper.error = ""
-            mapper.send = lambda *a: None
-            with patch.object(keymap, "PATH", path):
-                mapper.save([(49, 112), (50, 113)])
-            self.assertEqual(
-                json.loads(path.read_text(encoding="utf-8")), {"mappings": [[49, 112], [50, 113]]}
-            )
-            self.assertEqual(mapper.rules, {49: 112, 50: 113})
-            self.assertFalse(mapper.enabled)
-
-    def test_keymap_validation_and_names(self):
-        for rows in ([(13, 49)], [(49, 50), (49, 51)], [(0x11, 49)], [(0, 49)]):
-            with self.subTest(rows=rows), self.assertRaises(ValueError):
-                keymap.validate(rows)
-        self.assertEqual(
-            [keymap.keyname(v) for v in (0x41, 0x31, 0x70, 0x20, 0x99)], ["A", "1", "F1", "Space", "VK 99"]
-        )
 
 
 if __name__ == "__main__":

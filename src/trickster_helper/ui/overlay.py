@@ -47,7 +47,6 @@ class GameOverlay:
         self.drill = button("드릴 시작", lambda: self.activity("drill"))
         self.hunt = button("사냥 시작", lambda: self.activity("hunt"))
         button("3회 시범", lambda: self.activity(self.e.mode, 3))
-        self.keys = button("키 OFF", lambda: self.e.commands.put(("keys", None)))
         button("사냥 설정", lambda: self.e.events.put(("open_hunt_settings", None)))
         button("긴급정지", lambda: self.e.commands.put(("emergency", None)))
         self.win.update_idletasks()
@@ -117,7 +116,6 @@ class GameOverlay:
             self.u.SetWindowPos(self.hwnd, w.HWND(-1), x, y, 650, 92, 0x10 | 0x40)
             self.drill.configure(text="드릴 정지" if e.running and e.mode == "drill" else "드릴 시작")
             self.hunt.configure(text="사냥 정지" if e.running and e.mode == "hunt" else "사냥 시작")
-            self.keys.configure(text="키 ON" if e.keymapper and e.keymapper.enabled else "키 OFF")
             rate = s.get("completions_per_minute", 0)
             self.label.configure(
                 text=f"{'드릴' if e.mode == 'drill' else '사냥'} · {'실행 중' if e.running else '정지'} · 분당 {rate:g}회 · 수집 {s.get('pickups', 0)}"

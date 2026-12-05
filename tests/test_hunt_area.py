@@ -1,10 +1,8 @@
 import math
-import sys
 import unittest
-from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import test_hunt as fixtures
 import trickster_helper.hunt.hunter as h
 import trickster_helper.win32.input as macro

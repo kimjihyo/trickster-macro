@@ -1,10 +1,9 @@
 import queue
-import sys
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 from trickster_helper.drill.workflow import request_completed, workflow_phase
 from trickster_helper.engine import Engine
 from trickster_helper.game.client import Game as RealGame

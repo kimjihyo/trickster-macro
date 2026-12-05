@@ -7,7 +7,6 @@ and are skipped when no display is available.
 import ctypes as c
 import json
 import queue
-import sys
 import tempfile
 import unittest
 from ctypes import wintypes as w
@@ -15,7 +14,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import trickster_helper.engine as macro
 
 
@@ -211,14 +210,7 @@ class EngineRunTests(unittest.TestCase):
         engine.mode = "drill"
         for command in commands:
             engine.commands.put(command)
-        hotkeys = []
-        released = []
-        fake_u = SimpleNamespace(
-            RegisterHotKey=lambda h, i, m, k: hotkeys.append((i, m, k)) or 1,
-            UnregisterHotKey=lambda h, i: released.append(i),
-            PeekMessageW=lambda *a: 0,
-            IsWindow=lambda h: 1,
-        )
+        fake_u = SimpleNamespace(IsWindow=lambda h: 1, SetForegroundWindow=lambda h: 1)
         with tempfile.TemporaryDirectory() as tmp:
             log = Path(tmp) / "status.json"
             with (
@@ -226,19 +218,17 @@ class EngineRunTests(unittest.TestCase):
                 patch.object(macro, "Game", lambda pid: FakeGame(engine, snapshot)),
                 patch.object(macro, "Mouse", FakeMouse),
                 patch.object(macro, "u", fake_u),
-                patch.object(macro, "LOG", log),
+                patch.object(macro, "STATUS_FILE", log),
             ):
                 engine.run()
             report = json.loads(log.read_text(encoding="utf-8"))
         drained = []
         while not events.empty():
             drained.append(events.get())
-        return engine, report, drained, hotkeys, released
+        return engine, report, drained
 
     def test_one_loop_writes_status_report_and_cleans_up(self):
-        engine, report, events, hotkeys, released = self.run_engine()
-        self.assertEqual(hotkeys, [(1, 0x4003, 0x77), (2, 0x4003, 0x78), (3, 0x4000, 0x79)])
-        self.assertEqual(released, [1, 2, 3])
+        engine, report, events = self.run_engine()
         self.assertTrue(engine.game.closed)
         self.assertGreaterEqual(engine.mouse.released, 1)
         self.assertNotIn("error", report)
@@ -248,7 +238,7 @@ class EngineRunTests(unittest.TestCase):
             "message",
             "attempts",
             "target_index",
-            "keymap_enabled",
+            "manual_input_guard",
             "last_stop",
             "stop_history",
             "pickup_target",
@@ -283,8 +273,12 @@ class EngineRunTests(unittest.TestCase):
         self.assertTrue(any(kind == "state" for kind, _ in events))
 
     def test_queued_commands_are_processed_before_reading_state(self):
-        engine, report, events, _, _ = self.run_engine([("keys", None), ("pause", None)])
+        engine, report, events = self.run_engine([("pause", None)])
         self.assertEqual(report["message"], "정지 — 마우스 버튼 해제됨")
+
+    def test_unknown_legacy_commands_are_ignored(self):
+        engine, report, events = self.run_engine([("keys", None)])
+        self.assertNotIn("error", report)
 
     def test_fatal_error_is_written_to_status(self):
         engine = macro.Engine(queue.Queue())
@@ -292,7 +286,7 @@ class EngineRunTests(unittest.TestCase):
             log = Path(tmp) / "status.json"
             with (
                 patch.object(macro, "find_game", side_effect=RuntimeError("no window")),
-                patch.object(macro, "LOG", log),
+                patch.object(macro, "STATUS_FILE", log),
             ):
                 engine.run()
             report = json.loads(log.read_text(encoding="utf-8"))
@@ -318,7 +312,7 @@ class GuiSmokeTests(unittest.TestCase):
             notify=lambda text: None,
             mode="drill",
             running=False,
-            keymapper=None,
+            input_guard=None,
             overlay_info={},
             hunt_editor_open=False,
             hunt_editor_error="",
@@ -352,16 +346,27 @@ class GuiSmokeTests(unittest.TestCase):
         trickster_helper.ui.hunt_editor.show_hunt_editor(self.root, e)
         self.assertIs(e.hunt_editor, first)
 
-    def test_keymap_editor_lists_saved_rules(self):
-        import trickster_helper.keymap
+    def test_main_window_helpers(self):
+        from trickster_helper.ui import app
 
-        mapper = SimpleNamespace(rules={49: 112}, enabled=False, error="", set_enabled=lambda v: None)
-        trickster_helper.keymap.show_editor(self.root, mapper)
-        tree = [
-            w for w in mapper.editor.winfo_children()[0].winfo_children() if w.winfo_class() == "Treeview"
-        ][0]
+        self.assertEqual(app.start_label("drill", {}), "자동 드릴 시작")
+        self.assertEqual(app.start_label("drill", {"running": True, "mode": "drill"}), "자동 드릴 정지")
+        self.assertEqual(app.start_label("hunt", {"running": True, "mode": "drill"}), "자동 사냥 시작")
+        hunt = dict(
+            mode="hunt", hunt_kills=3, pickups=2, hunt_visible_monsters=4, health=dict(hp=1, max_hp=2)
+        )
+        self.assertEqual(app.metrics_text(hunt), "사냥 3마리 · 수집 2 · 몬스터 4 · HP 1/2 · MP ?/?")
+        drill = dict(
+            mode="drill",
+            crazy_active=False,
+            pressure=12.0,
+            surveyed_sites=5,
+            target_count=1200,
+            skipped=1,
+            pickups=0,
+        )
         self.assertEqual(
-            [[str(v) for v in tree.item(i)["values"]] for i in tree.get_children()], [["1", "F1"]]
+            app.metrics_text(drill), "순회 확인 5/1,200곳 · 보류 1곳 · 수집 0 · 일반 게이지 12.0/200"
         )
 
 

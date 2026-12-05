@@ -82,9 +82,7 @@ class INPUT(c.Structure):
 u.SendInput.argtypes = [w.UINT, c.POINTER(INPUT), c.c_int]
 u.SendInput.restype = w.UINT
 u.SetCursorPos.argtypes = [c.c_int, c.c_int]
-u.RegisterHotKey.argtypes = [w.HWND, c.c_int, w.UINT, w.UINT]
-u.UnregisterHotKey.argtypes = [w.HWND, c.c_int]
-u.PeekMessageW.argtypes = [c.POINTER(w.MSG), w.HWND, w.UINT, w.UINT, w.UINT]
+u.SetForegroundWindow.argtypes = [w.HWND]
 u.MapVirtualKeyW.argtypes = [w.UINT, w.UINT]
 u.MapVirtualKeyW.restype = w.UINT
 u.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]

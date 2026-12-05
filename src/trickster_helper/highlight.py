@@ -13,12 +13,13 @@ import tkinter as tk
 import traceback
 from ctypes import wintypes as w
 
-from trickster_helper.paths import APP_DIR
+from trickster_helper.logs import log, setup, write_status
+from trickster_helper.paths import APP_DIR, LOG_DIR
 from trickster_helper.win32.api import MBI, k, u
 from trickster_helper.win32.process import DETECTOR_VTABLE_RVA, ROOT_RVA, SIZE_RVA, ProcessReader, find_game
 
 HERE = APP_DIR
-STATUS = HERE / "trickster_highlight_status.json"
+STATUS = LOG_DIR / "highlight_status.json"
 
 
 class DetectorReader(ProcessReader):
@@ -159,18 +160,16 @@ def main():
             snapshot = reader.snapshot()
             now = time.time()
             if now - last_status >= 1:
-                STATUS.write_text(
-                    json.dumps(
-                        {
-                            "running": True,
-                            "pid": pid,
-                            "base": hex(reader.base),
-                            "detector_objects": len(reader.detectors),
-                            "time": now,
-                            **snapshot,
-                        },
-                        indent=2,
-                    )
+                write_status(
+                    STATUS,
+                    {
+                        "running": True,
+                        "pid": pid,
+                        "base": hex(reader.base),
+                        "detector_objects": len(reader.detectors),
+                        "time": now,
+                        **snapshot,
+                    },
                 )
                 last_status = now
             if u.GetForegroundWindow() != hwnd or u.IsIconic(hwnd):
@@ -207,7 +206,8 @@ def main():
             canvas.create_text(555, 16, fill="#ffe445", text=label, font=("Malgun Gothic", 10, "bold"))
             root.after(100, update)
         except Exception:
-            STATUS.write_text(json.dumps({"running": False, "error": traceback.format_exc()}, indent=2))
+            log.exception("하이라이트 오버레이 갱신 실패")
+            write_status(STATUS, {"running": False, "error": traceback.format_exc()})
             reader.close()
             root.destroy()
 
@@ -216,10 +216,12 @@ def main():
 
 
 def run():
+    setup("highlight")
     try:
         main()
     except Exception:
-        STATUS.write_text(json.dumps({"running": False, "error": traceback.format_exc()}, indent=2))
+        log.exception("하이라이트 오버레이 오류로 종료")
+        write_status(STATUS, {"running": False, "error": traceback.format_exc()})
 
 
 if __name__ == "__main__":
