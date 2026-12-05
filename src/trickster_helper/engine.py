@@ -556,6 +556,10 @@ class Engine:
         if not self.mouse.foreground():
             self.wait_or_pause("게임 창 활성화 대기")
             return
+        if now >= self.players_at:
+            # Both modes: the click guard needs current NPC/pet/player boxes.
+            self.refresh_blockers(state)
+            self.players_at = now + 0.15
         if self.mode == "hunt":
             self.hunter.tick(state, now)
             return
@@ -689,9 +693,6 @@ class Engine:
                 self.reset_drill_mode = True
                 self.wait_or_pause("드릴 응답 지연 · 모드 복구 대기")
             return
-        if now >= self.players_at:
-            self.refresh_blockers(state)
-            self.players_at = now + 0.15
         if self.was_active:
             self.was_active = False
             self.attempts += 1

@@ -203,6 +203,15 @@ class EngineClickGuardTests(unittest.TestCase):
         self.assertEqual(e.blockers, [BALCONY_NPC, pet])
         self.assertEqual(e.players, [BALCONY_NPC["position"]])
 
+    def test_blockers_are_refreshed_while_hunting(self):
+        case, e = self.engine()
+        e.mode = "hunt"
+        seen = []
+        e.game.other_actors = lambda state: [BALCONY_NPC]
+        e.hunter.tick = lambda state, now: seen.append(list(e.blockers))
+        case.tick(e, 10)
+        self.assertEqual(seen, [[BALCONY_NPC]])
+
     def test_new_mouse_gets_the_guard(self):
         case, e = self.engine()
         with patch("trickster_helper.engine.Mouse") as mouse_class:
