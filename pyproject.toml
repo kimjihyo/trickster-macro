@@ -1,0 +1,40 @@
+[project]
+name = "trickster-helper"
+version = "0.1.0"
+description = "Trickster Online drill / hunt helper: read-only game memory + ordinary mouse/keyboard input."
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = []
+
+[project.optional-dependencies]
+dev = ["ruff", "coverage", "pyinstaller"]
+
+[project.gui-scripts]
+trickster-helper = "trickster_helper.ui.app:run"
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py314"
+src = ["src", "tests"]
+extend-exclude = ["research"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]
+ignore = [
+    "E741",  # short names (l, x, y) are idiomatic in the geometry code
+    "B023",  # closures in Tk callbacks intentionally bind loop variables late
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["trickster_helper"]
+
+[tool.coverage.run]
+branch = true
+source = ["src/trickster_helper"]

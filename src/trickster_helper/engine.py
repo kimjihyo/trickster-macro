@@ -1,0 +1,1093 @@
+"""Worker loop for auto-drill and auto-hunt.
+
+Reads the client with ReadProcessMemory and acts only through ordinary mouse
+and keyboard input. Started and stopped from the helper window or the in-game
+overlay; ESC in the game stops the current run. Requires the analyzed
+Trickster client and administrator rights.
+"""
+
+import math
+import os
+import queue
+import struct
+import time
+import traceback
+from collections import deque
+
+from trickster_helper.drill.defense import DrillDefense, DrillHealth
+from trickster_helper.drill.workflow import (
+    CompletionRate,
+    DrillModeGuard,
+    PressureController,
+    instant_completed,
+    instant_mode,
+    request_completed,
+    workflow_phase,
+)
+from trickster_helper.game.actors import monsters
+from trickster_helper.game.client import PET_KIND, Game
+from trickster_helper.hunt.hunter import Hunter
+from trickster_helper.logs import log, write_status
+from trickster_helper.loot import (
+    DropTracker,
+    LootApproach,
+    LootCollector,
+    ground_outside_self,
+    pickup_ground_safe,
+)
+from trickster_helper.navigation.geometry import (
+    clear_of_actors,
+    clear_of_monsters,
+    clear_of_players,
+    portal_click_blocked,
+    safe_point,
+)
+from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
+from trickster_helper.paths import STATUS_FILE
+from trickster_helper.win32.api import u
+from trickster_helper.win32.input import Mouse
+from trickster_helper.win32.process import find_game
+
+
+class Engine:
+    def __init__(self, events):
+        self.events = events
+        self.commands = queue.Queue()
+        self.closed = False
+        self.running = False
+        self.terrain = None
+        self.world = None
+        self.map_index = None
+        self.targets = []
+        self.index = 0
+        self.attempts = 0
+        self.skipped = 0
+        self.deferred_targets = set()
+        self.route_spacing = 32
+        self.next_portal_check = 0
+        self.retry_at = 0
+        self.wait_reason = ""
+        self.next_route_read = 0
+        self.reset_drill_mode = False
+        self.portal_escape = None
+        self.completion_rate = CompletionRate()
+        self.pending = None
+        self.was_active = False
+        self.ready_at = 0
+        self.trial = None
+        self.controller = PressureController()
+        self.text = "연결 중"
+        self.last_log = 0
+        self.loot = None
+        self.loot_check_at = 0
+        self.pickups = 0
+        self.pickup_keys = 0
+        self.loot_accounted = 0
+        self.finish_trial = False
+        self.crazy_events = 0
+        self.instant_attempts = 0
+        self.previous_crazy = False
+        self.cycle_instant = False
+        self.mode_guard = DrillModeGuard()
+        self.mode_restores = 0
+        self.mode = "hunt"
+        self.hunter = Hunter(self)
+        self.input_guard = None
+        self.hunt_editor_open = False
+        self.hunt_editor_error = ""
+        self.drop_tracker = DropTracker()
+        self.loot_skipped = 0
+        self.players = []
+        self.players_at = 0
+        self.blockers = []
+        self.late_check_at = 0
+        self.overlay_info = {}
+        self.overlay_hwnd = 0
+        self.loot_navigation = None
+        self.items_cache = []
+        self.items_cache_at = 0
+        self.last_state = {}
+        self.last_stop = None
+        self.stop_history = deque(maxlen=12)
+        self.pickup_target = None
+        self.drill_seen = None
+        self.orphan_request_since = None
+        self.defense = DrillDefense(self)
+        self.drill_health = DrillHealth()
+
+    def scan_items(self, state, now):
+        if now >= self.items_cache_at:
+            self.items_cache = self.game.ground_items(state, radius=None)
+            self.items_cache_at = now + 0.04
+        return self.items_cache
+
+    def begin_drill_pickup(self, now, *, late=False):
+        self.loot = LootCollector(now, quick=late)
+        if not late:
+            self.loot.minimum = now + 0.25
+        self.loot_check_at = 0
+        self.loot_accounted = 0
+        self.loot_navigation = None
+
+    def collect_drill_drops(self, state, now):
+        if now < self.loot_check_at:
+            return True
+        self.loot_check_at = now + 0.04
+        visible = self.scan_items(state, now)
+        items = [
+            item
+            for item in self.drop_tracker.eligible(visible, now)
+            if math.dist(item["position"], state["position"]) <= (160 if self.pending is None else 32)
+        ]
+        near = self.loot.nearby(items, state["position"])
+        moving_to_drop = self.loot_navigation is not None and state["actor_phase"] in (1, 2)
+        if near and moving_to_drop and now < self.loot_navigation[1].started + 4:
+            return True
+        if items and state["actor_phase"] not in (0, 1, 2):
+            if now >= self.loot.deadline:
+                self.drop_tracker.skip(items, now)
+                self.loot_skipped += len(items)
+            return True
+
+        action = self.loot.step(now, near, visible=visible)
+        confirmed = len(self.loot.picked)
+        self.pickups += confirmed - self.loot_accounted
+        self.loot_accounted = confirmed
+        if action == "key":
+            self.mouse.tap_key(0x5A)
+            self.pickup_keys += 1
+            return True
+        if action == "wait" and (near or self.loot.missing):
+            return True
+        if action == "skip":
+            failed = self.loot.exhausted(near)
+            self.drop_tracker.skip(failed, now)
+            self.loot_skipped += len(failed)
+            items = [item for item in items if item not in failed]
+            if self.loot.nearby(items, state["position"]):
+                self.loot.focus = None
+                return True
+
+        if not near or action == "skip":
+            if items and self.pending is None:
+                self.approach_drill_drop(state, now, items, visible)
+                return True
+            if action == "wait":
+                return True
+
+        self.loot = None
+        self.loot_navigation = None
+        self.pickup_target = None
+        self.ready_at = now
+        if self.finish_trial:
+            self.pause("3회 시범 및 자동 줍기 완료. 계속하려면 [자동 드릴 시작]을 누르세요.")
+        return not self.running
+
+    def approach_drill_drop(self, state, now, items, visible):
+        target, self.loot_navigation = LootApproach.select(
+            items, state["position"], self.loot_navigation, now
+        )
+        _, navigation = self.loot_navigation
+        self.pickup_target = target
+        if now - navigation.started >= 4:
+            action, point = "blocked", None
+        else:
+            action, point = navigation.step(
+                now, state, target, self.terrain, self.players, close=True, drops=visible + self.blockers
+            )
+        if action == "blocked":
+            self.drop_tracker.skip([target], now)
+            self.loot_skipped += 1
+            self.loot_navigation = None
+            self.pickup_target = None
+            return
+        # Give a newly reached drop its full Z retry window.
+        self.loot.deadline = max(self.loot.deadline, now + 1.4)
+        if action == "mode":
+            self.mouse.tap_key(0x44)
+        elif action == "move" and not self.hunter.click_loot_ground(point, state, visible):
+            if self.hunter.refused(point):
+                navigation.refuse(point, now)
+            else:
+                navigation.cancel_move(point, now)
+
+    def notify(self, text):
+        if text != self.text:
+            log.info(text)
+        self.text = text
+        self.events.put(("message", text))
+
+    @property
+    def continuous_drill(self):
+        return self.mode == "drill" and self.running and self.trial is None
+
+    def wait_or_pause(self, text, delay=0.6):
+        if not self.continuous_drill:
+            self.pause(text)
+            return
+        self.mouse.button(False)
+        self.controller.held = False
+        self.pending = None
+        self.was_active = False
+        self.cycle_instant = False
+        self.mode_guard.reset()
+        self.retry_at = time.monotonic() + delay
+        if self.wait_reason != text:
+            self.notify(text)
+        self.wait_reason = text
+
+    def pause(self, text):
+        if self.running:
+            log.warning("정지: %s (모드 %s, 위치 %s)", text, self.mode, self.last_state.get("position"))
+        self.retry_at = 0
+        self.wait_reason = ""
+        self.reset_drill_mode = False
+        if self.running:
+            self.completion_rate.sample(time.monotonic(), self.attempts)
+            self.completion_rate.started = None
+            self.last_stop = {
+                "message": text,
+                "time": time.time(),
+                "attempts": self.attempts,
+                "position": self.last_state.get("position"),
+                "phase": self.last_state.get("phase"),
+                "actor_phase": self.last_state.get("actor_phase"),
+                "pickup_target": self.pickup_target,
+            }
+            self.stop_history.append(self.last_stop.copy())
+        self.running = False
+        self.pending = None
+        self.loot = None
+        self.mode_guard.reset()
+        self.mouse.button(False)
+        self.controller.held = False
+        self.notify(text)
+
+    def prepare(self, spacing, state=None):
+        if state is None:
+            state = self.game.state()
+        terrain = self.game.terrain(state).avoiding_portals(
+            self.game.portal_regions(state), state["position"]
+        )
+        targets = terrain.route(spacing, state["position"])
+        self.terrain = terrain
+        self.targets = targets
+        self.route_spacing = spacing
+        self.deferred_targets.clear()
+        self.world = state["world"]
+        self.map_index = state["map_index"]
+        self.index = 0
+        self.mouse.drill_map = (self.map_index, terrain) if self.mode == "drill" else None
+        self.next_portal_check = time.monotonic() + 1
+        self.attempts = 0
+        self.skipped = 0
+        self.pending = None
+        self.defense = DrillDefense(self)
+        self.pickups = 0
+        self.pickup_keys = 0
+        self.loot = None
+        self.drop_tracker = DropTracker()
+        self.loot_skipped = 0
+        self.loot_navigation = None
+        self.items_cache_at = 0
+        self.crazy_events = 0
+        self.instant_attempts = 0
+        self.previous_crazy = False
+        self.events.put(("terrain", (self.terrain, self.targets, state["position"])))
+        self.notify(
+            f"준비 완료: {len(self.targets):,}개 지점 / 이동 가능 영역 {len(self.terrain.reachable):,}칸. [자동 드릴 시작] 또는 [자동 사냥 시작]을 누르세요."
+        )
+        if self.mode == "hunt":
+            self.hunter.prepare(state)
+
+    def refresh_blockers(self, state):
+        """NPCs, pets and other players: exact boxes for the click guard, feet
+        positions (without pets, which hug the player) for route planning."""
+        self.blockers = self.game.other_actors(state)
+        self.players = [a["position"] for a in self.blockers if a["kind"] != PET_KIND]
+
+    def click_blocked(self, world, state):
+        """Mouse.click_guard: never talk to an NPC/pet/player or step into a portal."""
+        if not clear_of_actors(world, self.blockers):
+            return "NPC·펫·캐릭터 위"
+        portals = self.terrain.portals if self.terrain is not None else ()
+        if portals and portal_click_blocked(state["position"], world, portals):
+            return "포탈 영역"
+        return None
+
+    def attach_mouse(self, hwnd):
+        self.mouse = Mouse(hwnd)
+        self.mouse.click_guard = self.click_blocked
+        if self.terrain is not None and self.mode == "drill":
+            self.mouse.drill_map = (self.map_index, self.terrain)
+
+    def defer_drill_target(self, now):
+        self.deferred_targets.add(self.targets[self.index])
+        self.skipped = len(self.deferred_targets)
+        self.index += 1
+        self.pending = None
+        self.ready_at = now
+
+    def refresh_drill_portals(self, state, now, *, rebuild=False):
+        if not rebuild and now < self.next_portal_check:
+            return
+        self.next_portal_check = now + 1
+        regions = self.game.portal_regions(state)
+        if not rebuild and regions == self.terrain.portals:
+            return
+        terrain = self.game.terrain(state).avoiding_portals(regions, state["position"])
+        route = terrain.route(self.route_spacing, state["position"])
+        allowed = set(route)
+        known = set(self.targets)
+        visited = [p for p in self.targets[: self.index] if p in allowed]
+        remaining = [p for p in self.targets[self.index :] if p in allowed]
+        self.targets[:] = visited + remaining + [p for p in route if p not in known]
+        self.index = len(visited)
+        self.deferred_targets.intersection_update(visited)
+        self.skipped = len(self.deferred_targets)
+        self.terrain = terrain
+        self.mouse.drill_map = (self.map_index, terrain)
+        if self.defense.hunter:
+            self.defense.hunter.planner.terrain = terrain
+            self.defense.hunter.path_goal = None
+        if self.pending and not terrain.drill_segment_clear(state["position"], self.pending["point"]):
+            self.pending = None
+        self.events.put(("terrain", (terrain, self.targets, state["position"])))
+
+    def resume_drill_route(self, state):
+        start = tuple(v // 16 for v in state["position"])
+        if state["world"] != self.world or state["map_index"] != self.map_index:
+            self.prepare(self.route_spacing)
+            return
+        if self.game.portal_regions(state) != self.terrain.portals or (
+            start not in self.terrain.reachable and not self.terrain.in_portal_margin(state["position"])
+        ):
+            self.refresh_drill_portals(state, time.monotonic(), rebuild=True)
+        if self.index < len(self.targets):
+            return
+        self.repeat_route(start)
+
+    def repeat_route(self, start):
+        # Preserve confirmed sites across retries. A fresh pass after genuine
+        # completion starts at the nearest site in the existing sweep order.
+        completed = []
+        retry = []
+        for point in self.targets:
+            if self.deferred_targets and point not in self.deferred_targets:
+                completed.append(point)
+            else:
+                retry.append(point)
+        first = min(range(len(retry)), key=lambda i: math.dist(start, retry[i]))
+        self.targets[:] = completed + retry[first:] + retry[:first]
+        self.index = len(completed)
+        self.deferred_targets.clear()
+        self.skipped = 0
+
+    def toggle(self, trial=None):
+        if self.running:
+            self.pause("일시정지했습니다.")
+            return
+        continuous = self.mode == "drill" and trial is None
+        if not self.terrain and not continuous:
+            self.notify("먼저 [지도 읽기 / 경로 준비]를 누르세요.")
+            return
+        if not self.mouse.foreground() and not continuous:
+            self.notify("게임 창을 앞으로 가져오지 못했습니다. 게임 창을 클릭한 뒤 다시 시작하세요.")
+            return
+        if self.mode == "hunt":
+            try:
+                self.hunter.inspect_skills(self.game.state())
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                self.notify(f"현재 퀵슬롯을 읽지 못했습니다. {exc}")
+                return
+        elif not continuous:
+            try:
+                self.resume_drill_route(self.game.state())
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                self.notify(f"현재 위치에서 드릴 경로를 준비할 수 없습니다. {exc}")
+                return
+        self.trial = trial
+        self.trial_start = self.attempts
+        self.running = True
+        self.pending = None
+        self.portal_escape = None
+        self.last_stop = None
+        self.was_active = False
+        self.controller.held = False
+        self.ready_at = time.monotonic() + 0.3
+        self.loot = None
+        self.loot_check_at = 0
+        self.loot_accounted = 0
+        self.finish_trial = False
+        self.cycle_instant = False
+        self.mode_guard.reset()
+        if self.mode == "hunt":
+            self.hunter.reset()
+            self.trial_start = self.hunter.kills
+            self.loot = None
+        else:
+            self.defense = DrillDefense(self)
+            self.drill_health = DrillHealth()
+        self.completion_rate.start(time.monotonic(), self.trial_start)
+        self.notify("3회 시범 실행 중" if trial else "전체 지도 순회 중")
+
+    def return_to_route(self, state, now, *, portal):
+        pos = tuple(state["position"])
+        if self.portal_escape is None:
+            self.mouse.button(False)
+            self.controller.held = False
+            self.pending = None
+            self.was_active = False
+            self.cycle_instant = False
+            self.portal_escape = dict(next_input=0, waypoint=None, position=pos, progress=now, blocked={})
+            self.notify("포탈 주변에서 벗어나는 중" if portal else "이동 가능한 순회 영역으로 복귀 중")
+        escape = self.portal_escape
+        if state.get("gauge_visible") and 2 <= state["phase"] <= 6:
+            self.mouse.button(self.controller.update(state["phase"], state["pressure"], state["band"]))
+            return
+        if self.controller.held:
+            self.mouse.button(False)
+            self.controller.held = False
+        if now < escape["next_input"] or state["actor_phase"] not in (0, 1, 2):
+            return
+        if state["drill_mode"]:
+            if state["actor_phase"] in (0, 1):
+                self.mouse.tap_key(0x44)
+                escape["next_input"] = now + 0.65
+            return
+        if math.dist(pos, escape["position"]) >= 4:
+            escape.update(position=pos, progress=now)
+        previous = escape["waypoint"]
+        if previous and math.dist(pos, previous) > 10:
+            if now - escape["progress"] < 1:
+                return
+            escape["blocked"][previous] = now + 4
+        escape["next_input"] = now + 0.3
+        escape["blocked"] = {p: t for p, t in escape["blocked"].items() if t > now}
+        players = self.game.other_characters(state)
+        mobs = monsters(self.game, state)
+        drops = self.scan_items(state, now)
+        cx, cy = state["camera"]
+
+        def clickable(point):
+            return (
+                point not in escape["blocked"]
+                and safe_point(point[0] - cx, point[1] - cy, *state["render"])
+                and ground_outside_self(point, state)
+                and clear_of_players(point, players)
+                and clear_of_monsters(point, mobs)
+                and pickup_ground_safe(point, drops)
+            )
+
+        terrain = self.terrain
+        if portal:
+            point = exit_waypoint(terrain.raw, terrain.portals, pos, terrain.walkable, clickable)
+        else:
+            point = route_entry(terrain, pos, clickable)
+        escape["waypoint"] = None
+        if point and self.mouse.click(
+            point, state, **({"portal_exit": True} if portal else {"route_return": True})
+        ):
+            escape.update(waypoint=point, position=pos, progress=now)
+
+    def orphan_request(self, state, phase, now):
+        """A drill request (phase 1) that no longer belongs to this run.
+
+        Defense, pauses and retries drop ``pending`` while the client may still
+        report the abandoned request. Waiting on it never ends: with drill mode
+        off nothing can finish it, so re-enable the mode now; with drill mode on
+        an idle character is not walking to or drilling the spot any more.
+        """
+        if (
+            phase != 1
+            or self.pending is not None
+            or self.was_active
+            or state.get("gauge_visible")
+            or state["actor_phase"] not in (0, 1, 2)
+        ):
+            self.orphan_request_since = None
+            return phase
+        if not state["drill_mode"]:
+            return 0
+        if state["actor_phase"] != 0:
+            self.orphan_request_since = None
+            return phase
+        if self.orphan_request_since is None:
+            self.orphan_request_since = now
+        return 0 if now - self.orphan_request_since >= 1.0 else phase
+
+    def tick(self, state):
+        previous = self.last_state
+        self.last_state = state
+        now = time.monotonic()
+        if self.continuous_drill:
+            if not self.mouse.foreground():
+                self.wait_or_pause("게임 창 활성화 대기")
+                return
+            if now < self.retry_at:
+                if self.wait_reason in ("드릴 수명이 없어 교체 대기 중", "드릴 장착 대기 중") and (
+                    state["world"],
+                    state["map_index"],
+                ) == (self.world, self.map_index):
+                    self.drill_health.check(self, state, now)
+                return
+            if (
+                self.wait_reason == "직접 입력 대기"
+                and now - getattr(self.input_guard, "last_physical_input", 0) < 3
+            ):
+                return
+        if state["world"] != self.world or state["map_index"] != self.map_index:
+            if self.continuous_drill:
+                self.mouse.button(False)
+                self.controller.held = False
+                count = self.attempts
+                self.prepare(self.route_spacing, state)
+                self.attempts = count
+                self.was_active = False
+                self.finish_trial = False
+                self.portal_escape = None
+                self.mode_guard.reset()
+                self.reset_drill_mode = False
+                self.notify("맵 변경 확인 · 현재 맵에서 순회 재개")
+                return
+            self.pause("맵이 바뀌어 정지했습니다. 새 지도에서 경로를 다시 준비하세요.")
+            self.last_stop.update(
+                from_map=self.map_index, to_map=state["map_index"], from_position=previous.get("position")
+            )
+            self.stop_history[-1].update(self.last_stop)
+            return
+        if not self.mouse.foreground():
+            self.wait_or_pause("게임 창 활성화 대기")
+            return
+        if now >= self.players_at:
+            # Both modes: the click guard needs current NPC/pet/player boxes.
+            self.refresh_blockers(state)
+            self.players_at = now + 0.15
+        if self.mode == "hunt":
+            self.hunter.tick(state, now)
+            return
+        if self.drill_health.check(self, state, now):
+            return
+        try:
+            self.refresh_drill_portals(state, now)
+        except (OSError, ValueError, RuntimeError, struct.error) as exc:
+            self.wait_or_pause(f"포탈 경로 다시 확인 중 · {exc}")
+            return
+        if self.terrain.portals and self.terrain.in_portal_margin(state["position"]):
+            self.return_to_route(state, now, portal=True)
+            return
+        tile = tuple(v // 16 for v in state["position"])
+        if hasattr(self.terrain, "reachable") and tile not in self.terrain.reachable:
+            if not self.terrain.walkable(tile) and self.portal_escape is None:
+                self.next_route_read = now + 2
+            if now >= self.next_route_read:
+                self.next_route_read = now + 2
+                self.refresh_drill_portals(state, now, rebuild=True)
+            if self.terrain.in_portal_margin(state["position"]):
+                self.return_to_route(state, now, portal=True)
+                return
+            if tile not in self.terrain.reachable:
+                self.return_to_route(state, now, portal=False)
+                return
+        if self.portal_escape is not None:
+            self.mouse.button(False)
+            self.controller.held = False
+            if tuple(v // 16 for v in state["position"]) not in self.terrain.reachable:
+                self.refresh_drill_portals(state, now, rebuild=True)
+            self.portal_escape = None
+            self.mode_guard.reset()
+            self.ready_at = now
+            if (
+                self.defense.hunter
+                and self.defense.anchor
+                and self.terrain.in_portal_margin(self.defense.anchor)
+            ):
+                self.defense.anchor = tuple(state["position"])
+                self.defense.hunter.defense_anchor = self.defense.anchor
+            self.notify("순회 영역 복귀 확인 · 드릴 재개")
+        if self.reset_drill_mode:
+            if not state["drill_mode"] or state["phase"] == 0:
+                self.reset_drill_mode = False
+            elif not state.get("gauge_visible") and state["actor_phase"] in (0, 1):
+                self.mouse.tap_key(0x44)
+                self.retry_at = now + 0.7
+                return
+        if self.defense.stage != "idle" or state["phase"] != 0:
+            defense_state = dict(state)
+            if state["phase"] in (7, 8) and not state.get("gauge_visible", False):
+                defense_state["phase"] = 0
+            if self.defense.tick(defense_state, now, allow_start=True):
+                return
+        if not self.mouse.foreground():
+            self.wait_or_pause("게임 창 활성화 대기")
+            return
+        phase = self.orphan_request(state, workflow_phase(state, self.pending, self.was_active), now)
+        state["workflow_phase"] = phase
+        crazy = bool(state.get("crazy_active"))
+        if crazy and not self.previous_crazy:
+            self.crazy_events += 1
+        self.previous_crazy = crazy
+        if self.pending and self.pending.get("wait_phase") != phase:
+            self.pending["wait_phase"] = phase
+            self.pending["phase_since"] = now
+        if self.pending and phase == 1:
+            self.pending["seen_request"] = True
+        if self.pending and self.pending.get("crazy") and phase == 0 and now - self.pending["time"] >= 0.15:
+            px, py = state["position"]
+            tx, ty = self.pending["point"]
+            if math.hypot(px - tx, py - ty) <= 24 and now >= self.pending.get("drop_check_at", 0):
+                before = self.pending.get("items_before", set())
+                self.pending["drop_seen"] = any(
+                    (item["actor"], item["id"]) not in before
+                    for item in self.game.ground_items(state, radius=48)
+                )
+                self.pending["drop_check_at"] = now + 0.12
+        if instant_completed(self.pending, state, now):
+            self.was_active = True
+            self.cycle_instant = True
+        if request_completed(self.pending, state, now):
+            self.was_active = True
+        if (
+            phase == 0
+            and state["phase"] in (7, 8)
+            and state.get("life") == 0
+            and self.pending
+            and (self.pending.get("life") or 0) > 0
+            and math.dist(self.pending["point"], state["position"]) <= 28
+        ):
+            self.was_active = True
+        if 2 <= phase <= 6:
+            if self.pending is None:
+                # Starting/resuming during a gauge still needs a pre-drop scope.
+                self.pending = {
+                    "point": state["position"],
+                    "time": now,
+                    "life": state.get("life"),
+                    "seen_request": True,
+                    "items_before": {(i["actor"], i["id"]) for i in self.scan_items(state, now)},
+                    "crazy": crazy,
+                    "instant_pulsed": False,
+                    "distance": 0,
+                    "moved": now,
+                    "retry": 0,
+                }
+            self.was_active = True
+            self.active_at = now
+            if instant_mode(state):
+                self.cycle_instant = True
+                self.mouse.button(False)
+                self.controller.held = False
+                if self.pending and not self.pending.get("instant_pulsed"):
+                    self.mouse.click(self.pending["point"], state)
+                    self.pending["instant_pulsed"] = True
+                return
+            # The bonus may expire on the last click. The ordinary gauge takes
+            # priority immediately when it returns.
+            self.cycle_instant = False
+            self.mouse.button(self.controller.update(phase, state["pressure"], state["band"]))
+            return
+        self.mouse.button(False)
+        self.controller.held = False
+        if phase in (1, 7, 8):
+            if self.pending and self.pending.get("crazy") and phase in (7, 8):
+                self.was_active = True
+                self.cycle_instant = True
+            if self.pending and now - self.pending.get("phase_since", now) > 8:
+                self.reset_drill_mode = True
+                self.wait_or_pause("드릴 응답 지연 · 모드 복구 대기")
+            return
+        if self.was_active:
+            self.was_active = False
+            self.attempts += 1
+            self.ready_at = now
+            if self.cycle_instant:
+                self.instant_attempts += 1
+            self.events.put(("attempt", self.attempts))
+            if self.pending:
+                if self.index < len(self.targets):
+                    gx, gy = self.targets[self.index]
+                    px, py = state["position"]
+                    if math.hypot(px - (gx * 16 + 8), py - (gy * 16 + 8)) <= 20:
+                        self.index += 1
+                self.drop_tracker.add(state["position"], self.pending.get("items_before", set()), now)
+            self.pending = None
+            self.begin_drill_pickup(now)
+            self.cycle_instant = False
+            self.finish_trial = bool(self.trial and self.attempts - self.trial_start >= self.trial)
+        if self.defense.tick(state, now, allow_start=True):
+            return
+        if self.loot and self.collect_drill_drops(state, now):
+            return
+        if now >= self.late_check_at:
+            self.late_check_at = now + 0.10
+            if (self.drop_tracker.scopes or self.drop_tracker.tracked) and any(
+                math.dist(i["position"], state["position"]) <= (160 if self.pending is None else 32)
+                for i in self.drop_tracker.eligible(self.scan_items(state, now), now)
+            ):
+                self.begin_drill_pickup(now, late=True)
+                return
+        if now < self.ready_at:
+            return
+        if state["life"] is not None and state["life"] <= 0:
+            self.wait_or_pause("드릴 수명이 없어 교체 대기 중")
+            return
+        if not state["drill_equipped"]:
+            self.wait_or_pause("드릴 장착 대기 중")
+            return
+        if self.wait_reason:
+            self.wait_reason = ""
+            self.notify("조건 회복 · 드릴 순회 재개")
+        equipped = state.get("equipped_drill")
+        if equipped and equipped != self.drill_seen:
+            self.drill_seen = equipped
+            self.pending = None
+            self.mode_guard.reset()
+            if state.get("drill_swap_pending") and state["drill_mode"]:
+                self.mouse.tap_key(0x44)
+                self.ready_at = now + 0.12
+                self.notify("교체한 드릴을 다시 확인하는 중")
+                return
+        action = self.mode_guard.update(state["drill_mode"], phase, state["actor_phase"], now)
+        if action == "tap":
+            self.mouse.button(False)
+            self.controller.held = False
+            self.mouse.tap_key(0x44)
+            self.pending = None
+            self.ready_at = now + 0.08
+            self.notify(f"드릴 모드 자동 복구 중 ({self.mode_guard.retries}/3)")
+            return
+        if action == "wait":
+            return
+        if action == "failed":
+            self.wait_or_pause("드릴 모드 전환 재시도 대기")
+            return
+        if action == "restored":
+            self.mode_restores += 1
+            self.notify(
+                "드릴 모드 복구 확인 — " + ("3회 시범 실행 중" if self.trial else "전체 지도 순회 중")
+            )
+        if self.pending:
+            px, py = state["position"]
+            tx, ty = self.pending["point"]
+            distance = math.hypot(px - tx, py - ty)
+            if not clear_of_players((tx, ty), self.players):
+                self.defer_drill_target(now)
+                return
+            if distance < self.pending["distance"] - 4:
+                self.pending["distance"] = distance
+                self.pending["moved"] = now
+            if distance <= 20 and now - self.pending["time"] > 0.7:
+                if self.pending["retry"] == 0:
+                    if self.mouse.click(self.pending["point"], state) is False:
+                        self.defer_drill_target(now)
+                        return
+                    self.pending["retry"] = 1
+                    self.pending["time"] = now
+                else:
+                    self.defer_drill_target(now)
+                    return
+            elif now - self.pending["moved"] > 1.5:
+                self.defer_drill_target(now)
+            return
+        if self.index >= len(self.targets):
+            if self.continuous_drill:
+                self.repeat_route(tile)
+                self.ready_at = now + 0.3
+                return
+            if self.deferred_targets:
+                self.pause(
+                    f"순회 미완료 · 남은 지점 {len(self.deferred_targets):,}곳. 드릴 시작을 누르면 현재 위치에서 다시 시도합니다."
+                )
+            else:
+                self.pause("이동 가능한 지도 영역의 순회를 마쳤습니다.")
+            return
+        goal = self.targets[self.index]
+        px, py = state["position"]
+        start = (px // 16, py // 16)
+        if not clear_of_players((goal[0] * 16 + 8, goal[1] * 16 + 8), self.players):
+            self.defer_drill_target(now)
+            return
+        path = self.terrain.path(start, goal)
+        if len(path) > 7:
+            # At a row boundary a wall can make the next survey point a long
+            # detour. Visit a nearby remaining point first without losing it.
+            best_index = self.index
+            for index in range(self.index + 1, min(self.index + 9, len(self.targets))):
+                tile = self.targets[index]
+                point = (tile[0] * 16 + 8, tile[1] * 16 + 8)
+                if math.dist((px, py), point) > 96 or not clear_of_players(point, self.players):
+                    continue
+                alternative = self.terrain.path(start, tile)
+                if alternative and len(alternative) + 2 < len(path):
+                    path = alternative
+                    best_index = index
+            if best_index != self.index:
+                self.targets[self.index], self.targets[best_index] = self.targets[best_index], goal
+                goal = self.targets[self.index]
+        if not path:
+            self.defer_drill_target(now)
+            return
+        candidate = None
+        rw, rh = state["render"]
+        cx, cy = state["camera"]
+        for tile in path[1:] or [goal]:
+            point = (tile[0] * 16 + 8, tile[1] * 16 + 8)
+            if math.hypot(point[0] - px, point[1] - py) > 96:
+                break
+            if (
+                safe_point(point[0] - cx, point[1] - cy, rw, rh)
+                and clear_of_players(point, self.players)
+                and clear_of_actors(point, self.blockers)
+                and (not self.terrain.portals or self.terrain.drill_segment_clear((px, py), point))
+            ):
+                candidate = point
+        if candidate is None:
+            # At a map boundary the avatar can be underneath the HUD. Rebase
+            # to a visible safe target rather than ending the sweep after one drill.
+            visible = [
+                i
+                for i in range(self.index, len(self.targets))
+                if safe_point(self.targets[i][0] * 16 + 8 - cx, self.targets[i][1] * 16 + 8 - cy, rw, rh)
+                and clear_of_players((self.targets[i][0] * 16 + 8, self.targets[i][1] * 16 + 8), self.players)
+            ]
+            if visible:
+                new_index = min(
+                    visible,
+                    key=lambda i: math.dist(
+                        (self.targets[i][0] * 16 + 8, self.targets[i][1] * 16 + 8), (px, py)
+                    ),
+                )
+                goal = self.targets[new_index]
+                path = self.terrain.path(start, goal)
+                for tile in path[1:] or path:
+                    point = (tile[0] * 16 + 8, tile[1] * 16 + 8)
+                    if math.dist(point, (px, py)) > 320:
+                        break
+                    if (
+                        safe_point(point[0] - cx, point[1] - cy, rw, rh)
+                        and clear_of_players(point, self.players)
+                        and clear_of_actors(point, self.blockers)
+                        and (not self.terrain.portals or self.terrain.drill_segment_clear((px, py), point))
+                    ):
+                        candidate = point
+                        break
+                if candidate:
+                    self.targets[self.index], self.targets[new_index] = goal, self.targets[self.index]
+            if candidate is None:
+                self.defer_drill_target(now)
+                self.wait_or_pause("화면에서 클릭 가능한 다음 지점 탐색 중")
+                return
+        before = {(item["actor"], item["id"]) for item in self.scan_items(state, now)}
+        if self.mouse.click(candidate, state) is False:
+            self.defer_drill_target(now)
+            return
+        self.pending = {
+            "point": candidate,
+            "time": now,
+            "moved": now,
+            "distance": math.hypot(candidate[0] - px, candidate[1] - py),
+            "retry": 0,
+            "crazy": crazy,
+            "life": state.get("life"),
+            "seen_request": False,
+            "instant_pulsed": False,
+            "drop_seen": False,
+            "items_before": before,
+        }
+
+    def focus_game(self, timeout=1.0):
+        """Bring the game (or its Magpie scaled window) to the front.
+
+        Start buttons live in the helper's own window, which holds the focus
+        when clicked; Windows allows the foreground process to hand it over.
+        """
+        if self.mouse.foreground():
+            return True
+        u.SetForegroundWindow(self.mouse.scaled_window() or self.hwnd)
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            if self.mouse.foreground():
+                return True
+            time.sleep(0.03)
+        return self.mouse.foreground()
+
+    def start_activity(self, mode, trial):
+        """Start ``mode`` (optionally as a trial), or pause it if it is running."""
+        if self.running and self.mode == mode and not trial:
+            self.pause("일시정지했습니다.")
+            return
+        if self.mode != mode:
+            self.pause("동작 모드 변경")
+            self.mode = mode
+            self.hunter = Hunter(self)
+            if mode == "drill" and not trial:
+                self.world = None
+            else:
+                self.prepare(32)
+            self.events.put(("mode", mode))
+        elif mode != "drill" or trial:
+            current = self.game.state()
+            if current["world"] != self.world or current["map_index"] != self.map_index:
+                self.prepare(32)
+        if self.running:
+            self.pause("시범 실행 준비")
+        if not self.focus_game():
+            self.notify("게임 창을 앞으로 가져오지 못했습니다. 게임 창을 클릭한 뒤 다시 시작하세요.")
+            return
+        self.toggle(trial)
+
+    def handle_command(self, cmd, value):
+        if cmd == "prepare":
+            self.wait_or_pause("지형 읽는 중")
+            self.world = None
+            self.route_spacing = value
+            if not self.continuous_drill:
+                self.prepare(value)
+        elif cmd == "pause":
+            self.pause("정지 — 마우스 버튼 해제됨")
+        elif cmd == "stop":
+            if self.running:
+                self.pause(f"{value} — 자동 {'드릴' if self.mode == 'drill' else '사냥'}을 종료했습니다.")
+        elif cmd == "manual_pause":
+            if self.continuous_drill:
+                self.wait_or_pause("직접 입력 대기", 3)
+            else:
+                self.pause("직접 조작으로 일시정지 — " + (value or "입력 감지"))
+        elif cmd == "hunt_refresh":
+            self.wait_or_pause("사냥 스킬 정보 읽는 중")
+            self.hunter.inspect_skills(self.game.state())
+            self.notify("사냥 스킬 정보를 읽었습니다. 사용 스킬을 설정하세요.")
+        elif cmd == "hunt_apply":
+            self.wait_or_pause("사냥 설정을 적용했습니다.")
+            self.hunter.apply_settings(value)
+        elif cmd == "mode":
+            self.pause("동작 모드 변경")
+            self.mode = value
+            self.hunter = Hunter(self)
+            self.prepare(32)
+        elif cmd == "activity":
+            self.start_activity(*value)
+        elif cmd == "emergency":
+            self.pause("긴급정지 — 마우스 버튼 해제됨")
+        elif cmd == "close":
+            self.closed = True
+
+    def reconnect_if_closed(self):
+        """Return False when the game window is gone and the run should end."""
+        if u.IsWindow(self.hwnd):
+            return True
+        if not self.continuous_drill:
+            self.pause("게임 창이 닫혔습니다.")
+            return False
+        self.wait_or_pause("게임 창 다시 연결 대기")
+        hwnd, pid = find_game()
+        game = Game(pid)
+        self.game.close()
+        self.game = game
+        self.hwnd = hwnd
+        self.attach_mouse(hwnd)
+        self.world = None
+        return True
+
+    def status_report(self, state):
+        guard = self.input_guard
+        return {
+            "running": self.running,
+            "mode": self.mode,
+            **self.hunter.report(),
+            **self.defense.report(),
+            "message": self.text,
+            "attempts": self.attempts,
+            "target_index": self.index,
+            "manual_input_guard": bool(guard and guard.mouse_guard_installed),
+            "input_guard_error": guard.error if guard else "",
+            "last_stop": self.last_stop,
+            "stop_history": list(self.stop_history),
+            "pickup_target": self.pickup_target,
+            "completions_per_minute": self.completion_rate.sample(time.monotonic(), self.attempts),
+            "trial_limit": self.trial,
+            "trial_start_count": getattr(self, "trial_start", 0),
+            "drill_portal_regions": self.terrain.portals if self.mode == "drill" and self.terrain else (),
+            "drill_health": self.drill_health.health,
+            "drill_health_events": list(self.drill_health.events),
+            "drill_health_error": self.drill_health.error,
+            "drill_wait_reason": self.wait_reason,
+            "drill_portal_escape": self.portal_escape["waypoint"] if self.portal_escape else None,
+            "last_mouse_event": guard.last_mouse_event if guard else {},
+            "overlay": self.overlay_info,
+            "hunt_editor_open": self.hunt_editor_open,
+            "hunt_editor_error": self.hunt_editor_error,
+            "target_count": len(self.targets),
+            "surveyed_sites": self.index - len(self.deferred_targets),
+            "skipped": self.skipped,
+            "mouse_held": self.mouse.held,
+            "last_click_refusal": getattr(self.mouse, "last_refusal", None),
+            "nearby_blockers": len(self.blockers),
+            "pickups": self.pickups,
+            "pickup_keys": self.pickup_keys,
+            "collecting": self.loot is not None,
+            "loot_skipped": self.loot_skipped,
+            "nearby_characters": len(self.players),
+            "crazy_events": self.crazy_events,
+            "instant_attempts": self.instant_attempts,
+            "mode_restores": self.mode_restores,
+            "mode_restore_retries": self.mode_guard.retries,
+            "overlay_pid": os.getpid(),
+            "time": time.time(),
+            **state,
+        }
+
+    def run(self):
+        try:
+            self.hwnd, pid = find_game()
+            self.game = Game(pid)
+            self.attach_mouse(self.hwnd)
+            log.info("게임 연결: pid=%s hwnd=%s", pid, self.hwnd)
+            try:
+                self.prepare(32)
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                log.warning("지형 준비 실패: %s", exc)
+                self.notify("지형 준비 대기 · 시작할 때 자동으로 다시 확인합니다.")
+            state = {}
+            while not self.closed:
+                while not self.commands.empty():
+                    cmd, value = self.commands.get()
+                    try:
+                        self.handle_command(cmd, value)
+                    except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                        log.warning("명령 %s 처리 실패: %s", cmd, exc)
+                        self.wait_or_pause("요청한 작업 재확인 · " + str(exc))
+                if self.closed:
+                    break
+                try:
+                    if not self.reconnect_if_closed():
+                        break
+                    self.mouse.flush_releases()
+                    state = self.game.state()
+                    if self.running:
+                        self.tick(state)
+                    else:
+                        self.last_state = state
+                except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                    self.wait_or_pause("게임 상태 또는 입력 재시도 대기 · " + str(exc))
+                    state = self.last_state
+                    time.sleep(0.2)
+                if time.monotonic() - self.last_log > 0.25:
+                    report = self.status_report(state)
+                    write_status(STATUS_FILE, report)
+                    self.events.put(("state", report))
+                    self.last_log = time.monotonic()
+                time.sleep(0.015)
+        except Exception:
+            log.exception("엔진 오류로 종료")
+            self.events.put(("error", traceback.format_exc()))
+            write_status(STATUS_FILE, {"running": False, "error": traceback.format_exc()})
+        finally:
+            if hasattr(self, "mouse"):
+                try:
+                    self.mouse.button(False)
+                    self.mouse.flush_releases()
+                except OSError:
+                    pass
+            if hasattr(self, "game"):
+                self.game.close()
