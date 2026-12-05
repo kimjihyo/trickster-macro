@@ -632,6 +632,7 @@ class MovingInputTests(unittest.TestCase):
         mouse = Mouse(1)
         events = []
         mouse.foreground = lambda: True
+        mouse.blocked = lambda p, s: None
         mouse.move_to = lambda p, s: events.append(("move", p))
         mouse.button = lambda down: events.append(("button", down))
         points = iter([(500 + i * 4, 500) for i in range(4)])

@@ -158,10 +158,11 @@ class LootTraceTests(unittest.TestCase):
             hunter.trace = []
             hunter.session = 1
             hunter.record("loot_z", 5.0, items=[])
-            hunter.record("move", 5.1)
+            hunter.record("move", 5.1, point=(9, 9))
+            hunter.record("cast_confirm", 5.2)
         self.assertEqual(
             [(name, entry["event"], entry["position"]) for name, entry in written],
-            [("loot-events.jsonl", "loot_z", (1, 2))],
+            [("hunt-events.jsonl", "loot_z", (1, 2)), ("hunt-events.jsonl", "move", (1, 2))],
         )
 
 

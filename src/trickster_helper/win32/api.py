@@ -89,3 +89,7 @@ u.FindWindowW.argtypes = [w.LPCWSTR, w.LPCWSTR]
 u.FindWindowW.restype = w.HWND
 u.GetPropW.argtypes = [w.HWND, w.LPCWSTR]
 u.GetPropW.restype = w.HANDLE
+u.WindowFromPoint.argtypes = [w.POINT]
+u.WindowFromPoint.restype = w.HWND
+u.GetAncestor.argtypes = [w.HWND, w.UINT]
+u.GetAncestor.restype = w.HWND

@@ -17,10 +17,14 @@
 | 충돌 격자 | `Game.terrain` | `world+0x18C4` 테이블, kind 1, 16px 타일 |
 | 포탈 영역 | `Game.portal_regions` | `world+0x18D8` (`cTable<sRegion*>`) |
 | 액터 해시 테이블 | `game/actors.py` `scan_actor_table` | `root+0x38` (buckets, mask) |
-| 몬스터, 아이템, 다른 플레이어 | `monsters`, `Game.ground_items`, `Game.other_characters` | 위 테이블을 vtable/kind로 거름 |
+| 몬스터, 아이템 | `monsters`, `Game.ground_items` | 위 테이블을 vtable/kind로 거름 |
+| NPC, 펫, 다른 플레이어 | `Game.other_actors` (`other_characters`는 펫을 뺀 발 위치) | kind 3/9/11을 뺀 나머지 전부 |
 | HP/MP, 퀵슬롯 | `game/player.py` | `actor+0x1C4`, `root+0x570 → +0x1BEC` |
 | 스킬, 버프 | `game/skills.py` | `actor+0x6680`, `actor+0x404` |
 | 크레이지 보너스 | `Game.crazy_status` | `root+0x570 → +0x1C98` |
+
+## 액터 종류 (`actor+0x3A`, RTTI 클래스로 확인)
+1 Player/Avatar · 2 Npc1 · 3 Monster · 4 Pet · 9 아이템 · 11 스킬 이펙트(ESA*) · 14 SkillShopNpc. 처음 보는 kind는 NPC로 취급합니다(`PASSIVE_KINDS`). NPC의 클릭 영역(`bounds`, `+0x84`)은 발보다 훨씬 위에 있을 수도 있습니다. 새 맵이나 클래스를 조사할 때는 `tools/inspect_world.py`(관리자 권한, 읽기 전용)를 씁니다. 지형 레이어, 주변 액터의 클래스 이름, NPC 계열 RTTI를 `logs/world-inspect.json`에 기록합니다.
 
 ## 의미 (드릴 phase)
 `phase` 0 대기, 1 요청(드릴 지점으로 이동 중), 2–6 게이지, 7–8 마무리입니다. `actor_phase` 0은 정지, 1/2는 이동 중이고, 나머지는 공격·피격 같은 동작입니다. 해석 규칙은 [drill](drill.md)에 있습니다.

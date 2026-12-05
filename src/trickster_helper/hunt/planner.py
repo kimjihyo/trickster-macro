@@ -3,6 +3,8 @@
 import heapq
 import math
 
+from trickster_helper.navigation.geometry import sight_clear
+
 
 def identity(m):
     return (m["actor"], m["id"])
@@ -31,6 +33,28 @@ class HuntPlanner:
             if (node[0] + dx, node[1] + dy) in self.terrain.reachable
         ]
         return min(around, key=lambda n: math.dist((n[0] * 16 + 8, n[1] * 16 + 8), point)) if around else None
+
+    def stand(self, point, reach=3):
+        """Walkable tile to approach ``point`` from, with nothing solid in between.
+
+        A monster's own tile is often not walkable (edges, props). The nearest
+        walkable tile may then be behind a thin wall; walking there means a
+        detour and still no line of attack. Only tiles that can see the target
+        count; ``None`` means the target cannot be reached for an attack.
+        """
+        target = (int(point[0]) // 16, int(point[1]) // 16)
+        if target in self.terrain.reachable:
+            return target
+        best = None
+        for dx in range(-reach, reach + 1):
+            for dy in range(-reach, reach + 1):
+                node = (target[0] + dx, target[1] + dy)
+                if node not in self.terrain.reachable or not sight_clear(self.terrain, node, target):
+                    continue
+                distance = math.dist((node[0] * 16 + 8, node[1] * 16 + 8), point)
+                if best is None or distance < best[0]:
+                    best = (distance, node)
+        return best[1] if best else None
 
     def distances(self, start, goals, first=False, local_first=False):
         goals = set(goals)
@@ -82,7 +106,7 @@ class HuntPlanner:
                 continue
             if max_hp and mob["max_hp"] > max_hp:
                 continue
-            node = self.snap(mob["position"])
+            node = self.stand(mob["position"])
             if node is not None:
                 candidates.append((mob, node))
         paths = self.distances(start, [n for _, n in candidates], local_first=True)

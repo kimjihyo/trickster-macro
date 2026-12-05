@@ -25,7 +25,7 @@ from trickster_helper.drill.workflow import (
     workflow_phase,
 )
 from trickster_helper.game.actors import monsters
-from trickster_helper.game.client import Game
+from trickster_helper.game.client import PET_KIND, Game
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.logs import log, write_status
 from trickster_helper.loot import (
@@ -35,7 +35,13 @@ from trickster_helper.loot import (
     ground_outside_self,
     pickup_ground_safe,
 )
-from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, safe_point
+from trickster_helper.navigation.geometry import (
+    clear_of_actors,
+    clear_of_monsters,
+    clear_of_players,
+    portal_click_blocked,
+    safe_point,
+)
 from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
 from trickster_helper.paths import STATUS_FILE
 from trickster_helper.win32.api import u
@@ -93,6 +99,7 @@ class Engine:
         self.loot_skipped = 0
         self.players = []
         self.players_at = 0
+        self.blockers = []
         self.late_check_at = 0
         self.overlay_info = {}
         self.overlay_hwnd = 0
@@ -256,9 +263,9 @@ class Engine:
     def prepare(self, spacing, state=None):
         if state is None:
             state = self.game.state()
-        terrain = self.game.terrain(state)
-        if self.mode == "drill":
-            terrain = terrain.avoiding_portals(self.game.portal_regions(state), state["position"])
+        terrain = self.game.terrain(state).avoiding_portals(
+            self.game.portal_regions(state), state["position"]
+        )
         targets = terrain.route(spacing, state["position"])
         self.terrain = terrain
         self.targets = targets
@@ -289,6 +296,27 @@ class Engine:
         )
         if self.mode == "hunt":
             self.hunter.prepare(state)
+
+    def refresh_blockers(self, state):
+        """NPCs, pets and other players: exact boxes for the click guard, feet
+        positions (without pets, which hug the player) for route planning."""
+        self.blockers = self.game.other_actors(state)
+        self.players = [a["position"] for a in self.blockers if a["kind"] != PET_KIND]
+
+    def click_blocked(self, world, state):
+        """Mouse.click_guard: never talk to an NPC/pet/player or step into a portal."""
+        if not clear_of_actors(world, self.blockers):
+            return "NPC·펫·캐릭터 위"
+        portals = self.terrain.portals if self.terrain is not None else ()
+        if portals and portal_click_blocked(state["position"], world, portals):
+            return "포탈 영역"
+        return None
+
+    def attach_mouse(self, hwnd):
+        self.mouse = Mouse(hwnd)
+        self.mouse.click_guard = self.click_blocked
+        if self.terrain is not None and self.mode == "drill":
+            self.mouse.drill_map = (self.map_index, self.terrain)
 
     def defer_drill_target(self, now):
         self.deferred_targets.add(self.targets[self.index])
@@ -662,7 +690,7 @@ class Engine:
                 self.wait_or_pause("드릴 응답 지연 · 모드 복구 대기")
             return
         if now >= self.players_at:
-            self.players = self.game.other_characters(state)
+            self.refresh_blockers(state)
             self.players_at = now + 0.15
         if self.was_active:
             self.was_active = False
@@ -951,7 +979,7 @@ class Engine:
         self.game.close()
         self.game = game
         self.hwnd = hwnd
-        self.mouse = Mouse(hwnd)
+        self.attach_mouse(hwnd)
         self.world = None
         return True
 
@@ -987,6 +1015,8 @@ class Engine:
             "surveyed_sites": self.index - len(self.deferred_targets),
             "skipped": self.skipped,
             "mouse_held": self.mouse.held,
+            "last_click_refusal": getattr(self.mouse, "last_refusal", None),
+            "nearby_blockers": len(self.blockers),
             "pickups": self.pickups,
             "pickup_keys": self.pickup_keys,
             "collecting": self.loot is not None,
@@ -1005,14 +1035,13 @@ class Engine:
         try:
             self.hwnd, pid = find_game()
             self.game = Game(pid)
-            self.mouse = Mouse(self.hwnd)
+            self.attach_mouse(self.hwnd)
             log.info("게임 연결: pid=%s hwnd=%s", pid, self.hwnd)
             try:
                 self.prepare(32)
-            except OSError, ValueError, RuntimeError, struct.error:
-                if self.mode != "drill":
-                    raise
-                self.notify("지형 준비 대기 · 드릴 시작 시 자동으로 다시 확인합니다.")
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                log.warning("지형 준비 실패: %s", exc)
+                self.notify("지형 준비 대기 · 시작할 때 자동으로 다시 확인합니다.")
             state = {}
             while not self.closed:
                 while not self.commands.empty():

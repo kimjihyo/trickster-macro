@@ -64,6 +64,7 @@ class MouseTests(unittest.TestCase):
         m = macro.Mouse(7)
         m.foreground = lambda: True
         m.scaled_window = lambda: scaled
+        self.top_window = 7  # the game is on top unless a test covers it
         self.cursor = []
         self.inputs = []
 
@@ -87,6 +88,10 @@ class MouseTests(unittest.TestCase):
             ),
             patch("trickster_helper.engine.u.SendInput", side_effect=send),
             patch("trickster_helper.engine.time.sleep"),
+            patch("trickster_helper.win32.input.u.WindowFromPoint", side_effect=lambda point: 100),
+            patch(
+                "trickster_helper.win32.input.u.GetAncestor", side_effect=lambda hwnd, flag: self.top_window
+            ),
         ]
         for p in self.patches:
             p.start()
@@ -124,6 +129,21 @@ class MouseTests(unittest.TestCase):
         self.assertFalse(m.click((600, 500), STATE))
         self.assertEqual(self.cursor, [])
         self.assertEqual(self.inputs, [])
+
+    def test_click_covered_by_another_window_is_refused(self):
+        m = self.mouse()
+        self.top_window = 55  # e.g. the in-game overlay panel over the click point
+        self.assertFalse(m.click((600, 500), STATE))
+        self.assertEqual((self.cursor, self.inputs), ([], []))
+        self.assertEqual(m.last_refusal["reason"], "다른 창(오버레이 등)에 가려진 지점")
+
+    def test_click_guard_refusal_sends_no_input(self):
+        m = self.mouse()
+        m.click_guard = lambda world, state: "NPC·펫·캐릭터 위"
+        self.assertFalse(m.click((600, 500), STATE))
+        self.assertFalse(m.click_tracked(lambda: ((600, 500), STATE)))
+        self.assertEqual((self.cursor, self.inputs), ([], []))
+        self.assertEqual(m.last_refusal["reason"], "NPC·펫·캐릭터 위")
 
     def test_tap_key_sends_scancode_down_then_up(self):
         m = self.mouse()
@@ -269,7 +289,7 @@ class EngineRunTests(unittest.TestCase):
         self.assertEqual(
             (report["running"], report["mode"], report["position"]), (False, "drill", [600, 500])
         )
-        self.assertIn(("message", "지형 준비 대기 · 드릴 시작 시 자동으로 다시 확인합니다."), events)
+        self.assertIn(("message", "지형 준비 대기 · 시작할 때 자동으로 다시 확인합니다."), events)
         self.assertTrue(any(kind == "state" for kind, _ in events))
 
     def test_queued_commands_are_processed_before_reading_state(self):

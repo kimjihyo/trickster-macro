@@ -8,6 +8,10 @@ from trickster_helper.game.player import decode_player_phase
 from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.win32.process import ProcessReader
 
+# Actor kinds that are never in the way of a click: monsters, dropped items, effects.
+PASSIVE_KINDS = {3, 9, 11}
+PET_KIND = 4
+
 
 class Game(ProcessReader):
     def portal_regions(self, state):
@@ -50,21 +54,38 @@ class Game(ProcessReader):
             "drill_swap_pending": bool(equipped and equipped != cached),
         }
 
-    def other_characters(self, state):
-        players = []
+    def other_actors(self, state):
+        """Placed actors that must never be clicked: players, pets, NPCs, shops.
+
+        Everything except the player, monsters (kind 3), dropped items (kind 9)
+        and skill effects (kind 11). Observed kinds: 1 Player, 2 Npc1,
+        4 Pet, 14 SkillShopNpc; unknown kinds are treated as NPCs.
+        """
+        actors = []
 
         def visit(actor):
             if actor == state["actor"]:
                 return
-            raw = self.read(actor, 0x70)
+            raw = self.read(actor, 0x90)
             kind = struct.unpack_from("<H", raw, 0x3A)[0]
             owner = struct.unpack_from("<I", raw, 0x64)[0]
             x, y = struct.unpack_from("<hh", raw, 0x6C)
-            if kind == 1 and owner == state["root"] and x >= 0 and y >= 0:
-                players.append((x, y))
+            if kind in PASSIVE_KINDS or owner != state["root"] or x < 0 or y < 0:
+                return
+            actors.append(
+                {"kind": kind, "position": (x, y), "bounds": checked_bounds(raw, (-24, -72, 24, 8))}
+            )
 
         scan_actor_table(self, state["root"], "캐릭터 목록", visit)
-        return players
+        return actors
+
+    def other_characters(self, state):
+        """Feet positions of players and NPCs for route planning.
+
+        Pets are left out: they follow the player closely and only their exact
+        box is avoided, by the click guard.
+        """
+        return [actor["position"] for actor in self.other_actors(state) if actor["kind"] != PET_KIND]
 
     def crazy_status(self, root):
         manager = self.pointer(root + 0x570)

@@ -18,6 +18,10 @@ class Mouse:
         self.right_release_pending = False
         self.release_keys = set()
         self.drill_map = None
+        # Engine-provided rule: click_guard(world, state) -> refusal reason or None
+        # (NPCs, pets, other players, portals).
+        self.click_guard = None
+        self.last_refusal = None
 
     def allowed_click(self, world, state):
         if self.drill_map is None:
@@ -118,19 +122,15 @@ class Mouse:
                 self.release_keys.add(vkey)
                 raise c.WinError(c.get_last_error())
 
-    def move_to(self, world, state):
-        if not self.foreground():
-            raise PermissionError("게임이 전경 창이 아닙니다.")
+    def screen_point(self, world, state):
+        """Desktop pixel for a world point (through Magpie scaling when active)."""
         rw, rh = state["render"]
         cx, cy = state["camera"]
         x, y = world[0] - cx, world[1] - cy
-        if not safe_point(x, y, rw, rh):
-            raise RuntimeError("클릭 지점이 게임 UI 또는 화면 바깥에 있습니다.")
         rect = w.RECT()
         origin = w.POINT(0, 0)
         u.GetClientRect(self.hwnd, c.byref(rect))
         u.ClientToScreen(self.hwnd, c.byref(origin))
-        self.button(False)
         screen_x = origin.x + round(x * rect.right / rw)
         screen_y = origin.y + round(y * rect.bottom / rh)
         scaled = self.scaled_window()
@@ -152,6 +152,32 @@ class Mouse:
             if sr > sl and sb > st and dr > dl and db > dt:
                 screen_x = round(dl + (screen_x - sl) * (dr - dl) / (sr - sl))
                 screen_y = round(dt + (screen_y - st) * (db - dt) / (sb - st))
+        return screen_x, screen_y
+
+    def covered(self, screen):
+        """True when another window (the in-game overlay, the helper, any app)
+        is on top of this desktop pixel, so a click would not reach the game."""
+        top = u.GetAncestor(u.WindowFromPoint(w.POINT(*screen)), 2)  # GA_ROOT
+        return top not in (self.hwnd, self.scaled_window())
+
+    def blocked(self, world, state):
+        """Refusal reason for a world click, or None when it may be sent."""
+        reason = self.click_guard(world, state) if self.click_guard else None
+        if reason is None and self.covered(self.screen_point(world, state)):
+            reason = "다른 창(오버레이 등)에 가려진 지점"
+        if reason:
+            self.last_refusal = dict(reason=reason, point=tuple(world), time=time.time())
+        return reason
+
+    def move_to(self, world, state):
+        if not self.foreground():
+            raise PermissionError("게임이 전경 창이 아닙니다.")
+        rw, rh = state["render"]
+        cx, cy = state["camera"]
+        if not safe_point(world[0] - cx, world[1] - cy, rw, rh):
+            raise RuntimeError("클릭 지점이 게임 UI 또는 화면 바깥에 있습니다.")
+        screen_x, screen_y = self.screen_point(world, state)
+        self.button(False)
         if not u.SetCursorPos(screen_x, screen_y):
             raise c.WinError(c.get_last_error())
 
@@ -182,6 +208,8 @@ class Mouse:
             ):
                 return False
         elif not self.allowed_click(world, state):
+            return False
+        if self.blocked(world, state):
             return False
         self.move_to(world, state)
         self.button(True)
@@ -225,7 +253,7 @@ class Mouse:
             cx, cy = state["camera"]
             if not safe_point(aimed[0] - cx, aimed[1] - cy, rw, rh):
                 aimed = point
-            if not self.allowed_click(aimed, state):
+            if not self.allowed_click(aimed, state) or self.blocked(aimed, state):
                 return False
             self.move_to(aimed, state)
             latest = (aimed, state)

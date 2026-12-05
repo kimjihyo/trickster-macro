@@ -6,6 +6,20 @@ from ctypes import wintypes as w
 
 from trickster_helper.win32.api import u
 
+OVERLAY_SIZE = (650, 92)
+CLICK_ZONE_TOP = 155  # render px; first row the helper may click (geometry.safe_point)
+
+
+def overlay_origin(left, right, top, bottom, render_height):
+    """Screen position for the panel: centred, ending just above the click zone.
+
+    The panel is a separate window; anything under it never reaches the game,
+    so it must not cover ground the helper clicks (it used to sit across it).
+    """
+    width, height = OVERLAY_SIZE
+    zone_top = top + round(CLICK_ZONE_TOP * (bottom - top) / render_height)
+    return round((left + right - width) / 2), max(top, zone_top - height - 4)
+
 
 class GameOverlay:
     def __init__(self, parent, engine):
@@ -105,14 +119,15 @@ class GameOverlay:
                 left = c.c_ssize_t(u.GetPropW(scaled, "Magpie.DestLeft") or 0).value
                 right = c.c_ssize_t(u.GetPropW(scaled, "Magpie.DestRight") or 0).value
                 top = c.c_ssize_t(u.GetPropW(scaled, "Magpie.DestTop") or 0).value
+                bottom = c.c_ssize_t(u.GetPropW(scaled, "Magpie.DestBottom") or 0).value
             else:
                 rect = w.RECT()
                 origin = w.POINT(0, 0)
                 u.GetClientRect(e.hwnd, c.byref(rect))
                 u.ClientToScreen(e.hwnd, c.byref(origin))
-                left, right, top = origin.x, origin.x + rect.right, origin.y
-            x = round((left + right - 650) / 2)
-            y = top + 105
+                left, right, top, bottom = origin.x, origin.x + rect.right, origin.y, origin.y + rect.bottom
+            render_height = (getattr(e, "last_state", None) or {}).get("render", (0, 768))[1] or 768
+            x, y = overlay_origin(left, right, top, bottom, render_height)
             self.u.SetWindowPos(self.hwnd, w.HWND(-1), x, y, 650, 92, 0x10 | 0x40)
             self.drill.configure(text="드릴 정지" if e.running and e.mode == "drill" else "드릴 시작")
             self.hunt.configure(text="사냥 정지" if e.running and e.mode == "hunt" else "사냥 시작")

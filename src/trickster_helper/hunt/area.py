@@ -5,7 +5,13 @@ from dataclasses import dataclass, field
 
 from trickster_helper.hunt.planner import identity
 from trickster_helper.loot import ground_outside_self, pickup_ground_safe
-from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, line_clear, safe_point
+from trickster_helper.navigation.geometry import (
+    clear_of_monsters,
+    clear_of_players,
+    line_clear,
+    safe_point,
+    sight_clear,
+)
 
 
 def active(m):
@@ -97,7 +103,7 @@ def cluster_position(
         victims = [m for m in local if math.dist(m["position"], center) <= radius]
         if len(victims) < minimum or (best and len(victims) < best.count):
             continue
-        victims = [m for m in victims if line_clear(terrain, tile(center), tile(m["position"]))]
+        victims = [m for m in victims if sight_clear(terrain, tile(center), tile(m["position"]))]
         count = len(victims)
         if count < minimum or (best and count < best.count):
             continue
@@ -202,7 +208,7 @@ def plan_cast(skill, state, mobs, target=None, terrain=None, require_target=Fals
         p = target["position"]
         if not safe_point(p[0] - cx, p[1] - cy - 32, rw, rh):
             return None
-        if terrain is not None and not line_clear(
+        if terrain is not None and not sight_clear(
             terrain, (int(position[0]) // 16, int(position[1]) // 16), (int(p[0]) // 16, int(p[1]) // 16)
         ):
             return None

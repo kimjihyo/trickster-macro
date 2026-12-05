@@ -15,7 +15,7 @@
 
 ## 문제 신고
 
-**[로그 폴더 열기]**를 누르면 `%LOCALAPPDATA%\TricksterHelper\logs`가 열립니다. 그 안의 `helper.log`와 `status.json`(필요하면 `loot-events.jsonl`도)을 함께 보내 주세요.
+**[로그 폴더 열기]**를 누르면 `%LOCALAPPDATA%\TricksterHelper\logs`가 열립니다. 그 안의 `helper.log`와 `status.json`(필요하면 `hunt-events.jsonl`도)을 함께 보내 주세요.
 
 ## 개발
 

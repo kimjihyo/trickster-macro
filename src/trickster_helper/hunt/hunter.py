@@ -21,7 +21,25 @@ from trickster_helper.loot import (
     ground_outside_self,
     pickup_ground_safe,
 )
-from trickster_helper.navigation.geometry import clear_of_monsters, clear_of_players, line_clear, safe_point
+from trickster_helper.navigation.geometry import (
+    clear_of_monsters,
+    clear_of_players,
+    line_clear,
+    safe_point,
+    sight_clear,
+)
+
+# Written to hunt-events.jsonl (with the player position) for bug reports.
+TRACED_EVENTS = {
+    "kill",
+    "target_select",
+    "target_release",
+    "basic_attack",
+    "cast_key",
+    "cast_cancel",
+    "move",
+    "cluster_move",
+}
 
 
 def signature(slots):
@@ -120,13 +138,11 @@ class Hunter:
     def record(self, event, now, **details):
         entry = dict(event=event, time=round(now, 3), session=self.session, **details)
         self.trace.append(entry)
-        if hasattr(self.e, "last_state") and (
-            event.startswith("loot_") or event in ("kill", "target_release", "basic_attack", "cast_key")
-        ):
+        if hasattr(self.e, "last_state") and (event.startswith("loot_") or event in TRACED_EVENTS):
             entry = dict(
                 entry, position=self.e.last_state.get("position") if hasattr(self.e, "last_state") else None
             )
-            append_jsonl("loot-events.jsonl", entry)
+            append_jsonl("hunt-events.jsonl", entry)
 
     def read_active_buffs(self, state):
         try:
@@ -291,7 +307,7 @@ class Hunter:
     def approach(self, point, state, now):
         e = self.e
         px, py = state["position"]
-        goal = self.planner.snap(point)
+        goal = self.planner.stand(point)
         if goal is None:
             return False
         start = (px // 16, py // 16)
@@ -888,7 +904,14 @@ class Hunter:
         self.move_at = now
         self.path_goal = None
         self.before_drops = {identity(i) for i in self.ground_items(state, now)}
-        self.record("target_select", now, target=identity(target), hp=target["hp"], reason=reason)
+        self.record(
+            "target_select",
+            now,
+            target=identity(target),
+            hp=target["hp"],
+            target_position=target["position"],
+            reason=reason,
+        )
 
     def prefer_local_target(self, state, now):
         if (
@@ -1204,7 +1227,7 @@ class Hunter:
         if attack is None and (
             decision.approach
             or not self.visible(click, state)
-            or not line_clear(
+            or not sight_clear(
                 e.terrain,
                 (state["position"][0] // 16, state["position"][1] // 16),
                 (point[0] // 16, point[1] // 16),

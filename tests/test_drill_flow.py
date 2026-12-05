@@ -57,6 +57,9 @@ class Game:
     def other_characters(self, state):
         return self.players
 
+    def other_actors(self, state):
+        return [dict(kind=1, position=p, bounds=(-20, -66, 22, 6)) for p in self.players]
+
     def portal_regions(self, state):
         return ()
 

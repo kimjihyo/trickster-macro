@@ -113,12 +113,12 @@ class ActorTableTests(unittest.TestCase):
     def test_other_characters_filters_kind_owner_self_and_offscreen(self):
         m = FakeMemory()
         players = {
-            0x310000: raw_actor(0x70, kind=1, owner=self.ROOT, x=100, y=200),
-            0x320000: raw_actor(0x70, kind=3, owner=self.ROOT, x=1, y=1),  # monster
-            0x330000: raw_actor(0x70, kind=1, owner=0xDEAD, x=5, y=5),  # other map root
-            0x340000: raw_actor(0x70, kind=1, owner=self.ROOT, x=-1, y=10),  # not placed
-            0x350000: raw_actor(0x70, kind=1, owner=self.ROOT, x=7, y=8),
-            self.SELF: raw_actor(0x70, kind=1, owner=self.ROOT, x=9, y=9),
+            0x310000: raw_actor(0x90, kind=1, owner=self.ROOT, x=100, y=200),
+            0x320000: raw_actor(0x90, kind=3, owner=self.ROOT, x=1, y=1),  # monster
+            0x330000: raw_actor(0x90, kind=1, owner=0xDEAD, x=5, y=5),  # other map root
+            0x340000: raw_actor(0x90, kind=1, owner=self.ROOT, x=-1, y=10),  # not placed
+            0x350000: raw_actor(0x90, kind=1, owner=self.ROOT, x=7, y=8),
+            self.SELF: raw_actor(0x90, kind=1, owner=self.ROOT, x=9, y=9),
         }
         for address, raw in players.items():
             m.put(address, raw)
@@ -138,7 +138,7 @@ class ActorTableTests(unittest.TestCase):
 
     def test_cyclic_bucket_chain_terminates(self):
         m = FakeMemory()
-        m.put(0x310000, raw_actor(0x70, kind=1, owner=self.ROOT, x=3, y=4))
+        m.put(0x310000, raw_actor(0x90, kind=1, owner=self.ROOT, x=3, y=4))
         node = 0x110000
         m.u32(node, 0, node + 0x10, node)
         m.u32(node + 0x18, 0x310000)
