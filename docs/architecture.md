@@ -9,6 +9,8 @@
 | `engine` | 15ms 루프: 명령 처리 → 상태 읽기 → `tick` → 0.25초마다 `status.json` 기록 | `engine.py` `Engine.run` |
 | `input-guard` | 키보드·마우스 저수준 훅. 입력을 막지 않고 관찰만 함 | `input_guard.py` |
 
+대기 중에 맵이 바뀌면 `Engine.follow_map`이 지형을 다시 읽어 `terrain` 이벤트를 보내므로, 메인 창의 지도 미리보기가 따라 바뀝니다(맵 로딩 중이면 1초마다 재시도).
+
 UI와 엔진은 큐 두 개로만 주고받습니다. UI→엔진은 `engine.commands`에 `(cmd, value)`를 넣고(`Engine.handle_command`), 엔진→UI는 `engine.events`에 `message`, `state`, `terrain`, `mode`를 넣습니다. 다른 스레드에서 엔진 상태를 직접 바꾸지 마세요.
 
 ## 패키지 (`src/trickster_helper/`)

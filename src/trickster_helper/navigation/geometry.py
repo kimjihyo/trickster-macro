@@ -10,13 +10,13 @@ def clear_of_players(point, players):
     return all(not (abs(point[0] - x) < 38 and y - 88 < point[1] < y + 28) for x, y in players)
 
 
-def clear_of_monsters(point, monsters):
+def clear_of_monsters(point, monsters, pad=4):
     for mob in monsters:
         if mob["hp"] <= 0 or not mob.get("targetable", True):
             continue
         x, y = mob["position"]
         left, top, right, bottom = mob.get("bounds", (-24, -64, 24, 8))
-        if x + left - 4 <= point[0] <= x + right + 4 and y + top - 4 <= point[1] <= y + bottom + 4:
+        if x + left - pad <= point[0] <= x + right + pad and y + top - pad <= point[1] <= y + bottom + pad:
             return False
     return True
 

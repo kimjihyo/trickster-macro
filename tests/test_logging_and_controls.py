@@ -144,6 +144,52 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(e.last_stop["message"], "일시정지했습니다.")
 
 
+class MapPreviewTests(unittest.TestCase):
+    def engine(self):
+        case = test_drill_flow.DrillFlow()
+        e = case.make()
+        e.running = False
+        prepared = []
+
+        def prepare(spacing, state=None):
+            prepared.append((spacing, state["map_index"]))
+            e.world, e.map_index = state["world"], state["map_index"]
+            e.events.put(("terrain", ("terrain", [], state["position"])))
+
+        e.prepare = prepare
+        return case, e, prepared
+
+    def test_idle_map_change_refreshes_the_preview_once(self):
+        case, e, prepared = self.engine()
+        state = dict(case.state, map_index=2)
+        e.follow_map(state, 10)
+        e.follow_map(state, 12)
+        self.assertEqual(prepared, [(e.route_spacing, 2)])
+        events = []
+        while not e.events.empty():
+            events.append(e.events.get()[0])
+        self.assertIn("terrain", events)
+
+    def test_same_map_does_nothing(self):
+        case, e, prepared = self.engine()
+        e.follow_map(dict(case.state), 10)
+        self.assertEqual(prepared, [])
+
+    def test_unreadable_map_during_loading_is_retried_each_second(self):
+        case, e, prepared = self.engine()
+        attempts = []
+
+        def loading(spacing, state=None):
+            attempts.append(state["map_index"])
+            raise ValueError("맵 전환 중입니다.")
+
+        e.prepare = loading
+        state = dict(case.state, map_index=3)
+        for t in (10, 10.5, 11.1):
+            e.follow_map(state, t)
+        self.assertEqual(attempts, [3, 3])
+
+
 class LootTraceTests(unittest.TestCase):
     def test_hunter_loot_events_go_to_the_log_folder(self):
         from trickster_helper.hunt.hunter import Hunter
