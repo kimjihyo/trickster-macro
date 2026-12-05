@@ -33,17 +33,13 @@ jobs:
         run: python -m pip install --upgrade pip pyinstaller
 
       - name: Run unit tests
-        working-directory: work
-        run: >
-          python -m unittest
-          test_drill_defense test_drill_flow test_hunt test_hunt_area
-          test_hunt_upgrade test_keymap test_resume_and_loot_regressions
+        run: python -m unittest discover -s tests -t tests
 
       - name: Build exe
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --uac-admin
-          --name TricksterHelper --paths outputs
-          outputs/trickster_drill_macro.py
+          --name TricksterHelper --paths src
+          scripts/helper.pyw
 
       - name: Publish release
         env:

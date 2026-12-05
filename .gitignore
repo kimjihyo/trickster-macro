@@ -1,6 +1,17 @@
 __pycache__/
 *.pyc
+.coverage
 build/
 dist/
 *.spec
-logs/
+
+# Runtime output (status snapshots, logs) — never commit.
+data/logs/
+data/*_status.json
+data/trickster_detected_positions.json
+data/trickster_drill_deaths.jsonl
+data/*.tmp
+
+# Pre-restructure folders still written by an already-running old helper.
+outputs/
+work/
