@@ -3,6 +3,7 @@
 import math
 import struct
 
+from trickster_helper.game.actors import checked_bounds, ghost_selectable, scan_actor_table
 from trickster_helper.game.player import decode_player_phase
 from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.win32.process import ProcessReader
@@ -50,28 +51,19 @@ class Game(ProcessReader):
         }
 
     def other_characters(self, state):
-        table, mask = struct.unpack("<II", self.read(state["root"] + 0x38, 8))
-        if not table or mask > 4095 or (mask + 1) & mask:
-            raise RuntimeError("캐릭터 목록 검증 실패")
-        buckets = struct.unpack("<" + str(mask + 1) + "I", self.read(table, (mask + 1) * 4))
-        seen = set()
         players = []
-        for node in buckets:
-            while node and node not in seen and len(seen) < 2048:
-                seen.add(node)
-                try:
-                    _, entry, node = struct.unpack("<III", self.read(node, 12))
-                    actor = self.pointer(entry + 8)
-                    if actor == state["actor"] or not actor:
-                        continue
-                    raw = self.read(actor, 0x70)
-                    kind = struct.unpack_from("<H", raw, 0x3A)[0]
-                    owner = struct.unpack_from("<I", raw, 0x64)[0]
-                    x, y = struct.unpack_from("<hh", raw, 0x6C)
-                    if kind == 1 and owner == state["root"] and x >= 0 and y >= 0:
-                        players.append((x, y))
-                except OSError, struct.error:
-                    break
+
+        def visit(actor):
+            if actor == state["actor"]:
+                return
+            raw = self.read(actor, 0x70)
+            kind = struct.unpack_from("<H", raw, 0x3A)[0]
+            owner = struct.unpack_from("<I", raw, 0x64)[0]
+            x, y = struct.unpack_from("<hh", raw, 0x6C)
+            if kind == 1 and owner == state["root"] and x >= 0 and y >= 0:
+                players.append((x, y))
+
+        scan_actor_table(self, state["root"], "캐릭터 목록", visit)
         return players
 
     def crazy_status(self, root):
@@ -92,56 +84,42 @@ class Game(ProcessReader):
         }
 
     def ground_items(self, state, radius=64):
-        """Enumerate live actors through the game's actor hash table."""
-        table, mask = struct.unpack("<II", self.read(state["root"] + 0x38, 8))
-        if not table or mask > 4095 or (mask + 1) & mask:
-            raise RuntimeError("주변 아이템 테이블 검증 실패")
-        buckets = struct.unpack("<" + str(mask + 1) + "I", self.read(table, (mask + 1) * 4))
-        seen = set()
+        """Dropped items on the current map, optionally within ``radius`` px."""
         items = []
         px, py = state["position"]
-        for node in buckets:
-            while node and node not in seen and len(seen) < 2048:
-                seen.add(node)
-                try:
-                    _, entry, next_node = struct.unpack("<3I", self.read(node, 12))
-                    actor = self.pointer(entry + 8)
-                    if actor and self.pointer(actor) == self.base + 0x9DDC9C:
-                        raw = self.read(actor, 0x224)
-                        phase = struct.unpack_from("<i", raw, 0x1C)[0]
-                        owner = struct.unpack_from("<I", raw, 0x64)[0]
-                        ident = struct.unpack_from("<H", raw, 0x38)[0]
-                        x, y = struct.unpack_from("<hh", raw, 0x6C)
-                        item = self.pointer(actor + 0x220)
-                        ghost = bool(raw[0x180])
-                        selectable = not ghost or bool(self.read(state["actor"] + 0x33DC, 1)[0])
-                        if (
-                            selectable
-                            and phase >= 0
-                            and owner == state["root"]
-                            and not raw[0x184]
-                            and item
-                            and x >= 0
-                            and y >= 0
-                            and (radius is None or math.hypot(x - px, y - py) <= radius)
-                        ):
-                            bounds = struct.unpack_from("<4h", raw, 0x84)
-                            if not (
-                                -256 <= bounds[0] < bounds[2] <= 256 and -256 <= bounds[1] < bounds[3] <= 256
-                            ):
-                                bounds = (-28, -48, 28, 16)
-                            items.append(
-                                {
-                                    "actor": actor,
-                                    "id": ident,
-                                    "position": (x, y),
-                                    "bounds": bounds,
-                                    "ghost": ghost,
-                                }
-                            )
-                    node = next_node
-                except OSError, struct.error:
-                    break
+
+        def visit(actor):
+            if self.pointer(actor) != self.base + 0x9DDC9C:
+                return
+            raw = self.read(actor, 0x224)
+            phase = struct.unpack_from("<i", raw, 0x1C)[0]
+            owner = struct.unpack_from("<I", raw, 0x64)[0]
+            ident = struct.unpack_from("<H", raw, 0x38)[0]
+            x, y = struct.unpack_from("<hh", raw, 0x6C)
+            item = self.pointer(actor + 0x220)
+            ghost = bool(raw[0x180])
+            selectable = not ghost or ghost_selectable(self, state)
+            if (
+                selectable
+                and phase >= 0
+                and owner == state["root"]
+                and not raw[0x184]
+                and item
+                and x >= 0
+                and y >= 0
+                and (radius is None or math.hypot(x - px, y - py) <= radius)
+            ):
+                items.append(
+                    {
+                        "actor": actor,
+                        "id": ident,
+                        "position": (x, y),
+                        "bounds": checked_bounds(raw, (-28, -48, 28, 16)),
+                        "ghost": ghost,
+                    }
+                )
+
+        scan_actor_table(self, state["root"], "주변 아이템 테이블", visit)
         return items
 
     def animation_state(self, actor):
