@@ -39,10 +39,21 @@ TRACED_EVENTS = {
     "cast_cancel",
     "move",
     "cluster_move",
+    "auto_attack_seen",
 }
 
 
 LOOT_STALL_SECONDS = 15
+# A ground click must keep this far from monster boxes: a monster that walks
+# under the cursor turns the move into an attack, and the client then keeps
+# basic-attacking it (seen as "basic attacks only" with skills enabled).
+MOVE_CLEARANCE = 12
+# Approach failures are often momentary (a monster or pet crossing the only
+# waypoint). Retry briefly, and only then skip the target for a short time.
+APPROACH_GRACE = 1.5
+APPROACH_SKIP_SECONDS = 8
+# Retarget to a monster this close (path px) while walking to a farther one.
+LOCAL_SWITCH_COST = 200
 
 
 def signature(slots):
@@ -120,6 +131,7 @@ class Hunter:
         self.defense_anchor = None
         self.defense_done = False
         self.missing_since = None
+        self.approach_fail_since = None
         self.navigation_retry_at = 0
         self.area_watch = {}
         self.credited_kills = set()
@@ -139,6 +151,10 @@ class Hunter:
         self.session = time.time_ns()
 
     def record(self, event, now, **details):
+        if event in ("cast_key", "basic_attack", "buff_key"):
+            self.own_action_at = now
+        elif event in ("move", "cluster_move", "loot_approach"):
+            self.last_move = (now, details.get("point"))
         entry = dict(event=event, time=round(now, 3), session=self.session, **details)
         self.trace.append(entry)
         if hasattr(self.e, "last_state") and (event.startswith("loot_") or event in TRACED_EVENTS):
@@ -329,10 +345,10 @@ class Hunter:
             x, y = tile
             p = (x * 16 + 8, y * 16 + 8)
             if (
-                20 <= math.dist(p, (px, py)) <= 240
+                16 <= math.dist(p, (px, py)) <= 240
                 and self.visible(p, state)
                 and clear_of_players(p, self.players)
-                and clear_of_monsters(p, self.mobs)
+                and clear_of_monsters(p, self.mobs, MOVE_CLEARANCE)
                 and pickup_ground_safe(p, obstacles)
                 and ground_outside_self(p, state)
                 and line_clear(e.terrain, start, tile)
@@ -344,6 +360,21 @@ class Hunter:
             waypoint = safe_waypoint(tile)
             if waypoint is not None:
                 candidate = waypoint
+        if candidate is None and self.current_path:
+            # Every path tile on screen is covered (monsters, pet, drops, HUD):
+            # step to a free neighbouring tile that still gets closer.
+            goal_point = (goal[0] * 16 + 8, goal[1] * 16 + 8)
+            here = math.dist((px, py), goal_point)
+            near = {
+                (x + dx, y + dy)
+                for x, y in self.current_path[:16]
+                for dx in (-1, 0, 1)
+                for dy in (-1, 0, 1)
+                if (x + dx, y + dy) in e.terrain.reachable
+            }
+            sidesteps = [w for w in map(safe_waypoint, near) if w and math.dist(w, goal_point) < here - 8]
+            if sidesteps:
+                candidate = min(sidesteps, key=lambda p: (math.dist(p, goal_point), math.dist(p, (px, py))))
         if candidate is None and self.current_path and math.dist(point, (px, py)) <= 96:
             # The last path tile may be occupied by the monster itself.
             alternatives = []
@@ -364,17 +395,54 @@ class Hunter:
             return True
         return False
 
-    def abandon(self, now, reason):
+    def abandon(self, now, reason, skip=20):
         if self.target:
             self.record(
                 "target_release", now, target=identity(self.target), hp=self.target["hp"], reason=reason
             )
-            self.blacklist[identity(self.target)] = now + 20
+            self.blacklist[identity(self.target)] = now + skip
         self.missing_since = None
         self.target = None
         self.attack_started = None
         self.scheduler.attempt = None
         self.last_action = reason
+
+    def watch_auto_attack(self, state, now):
+        """Trace actions the helper did not ask for (diagnostics only).
+
+        With skills enabled the client may still swing basic attacks when a
+        ground click lands on a monster; record the animation code and the
+        last ground click so the cause can be confirmed from hunt-events.jsonl.
+        """
+        phase = state.get("actor_phase", 0)
+        if phase in (0, 1, 2) or self.scheduler.attempt or now < getattr(self, "auto_attack_logged", 0):
+            return
+        if now - getattr(self, "own_action_at", -1e9) < 2.5:
+            return
+        self.auto_attack_logged = now + 3
+        moved_at, point = getattr(self, "last_move", (None, None))
+        self.record(
+            "auto_attack_seen",
+            now,
+            actor_phase=phase,
+            animation_code=state.get("animation_code"),
+            last_click=point,
+            last_click_age=round(now - moved_at, 2) if moved_at is not None else None,
+            target=identity(self.target) if self.target else None,
+        )
+
+    def approach_failed(self, now, reason):
+        """Wait out a momentary block; give up on the target only if it lasts."""
+        if self.approach_fail_since is None:
+            self.approach_fail_since = now
+        self.path_goal = None
+        self.next_input = now + 0.15
+        if now - self.approach_fail_since < APPROACH_GRACE:
+            self.stage = "접근 지점 재탐색"
+            return
+        if self.damage_observed:
+            log.info("공격 중이던 대상에 접근할 수 없어 다른 대상으로 넘어갑니다.")
+        self.abandon(now, reason, APPROACH_SKIP_SECONDS)
 
     def track_kill_site(self, point, before, now, origin):
         self.tracker.add(point, before, now)
@@ -506,7 +574,7 @@ class Hunter:
                 not self.visible(point, latest)
                 or not pickup_ground_safe(point, items)
                 or not ground_outside_self(point, latest)
-                or not clear_of_monsters(point, monsters(self.e.game, latest))
+                or not clear_of_monsters(point, monsters(self.e.game, latest), MOVE_CLEARANCE)
             ):
                 return None, None
             return point, latest
@@ -939,6 +1007,7 @@ class Hunter:
         self.attack_started = None
         self.damage_observed = False
         self.missing_since = None
+        self.approach_fail_since = None
         self.move_position = state["position"]
         self.move_at = now
         self.path_goal = None
@@ -966,7 +1035,8 @@ class Hunter:
             m
             for m in self.mobs
             if living(m)
-            and math.dist(m["position"], state["position"]) <= 96
+            and identity(m) != identity(self.target)
+            and math.dist(m["position"], state["position"]) <= LOCAL_SWITCH_COST * 0.8
             and (not self.defense_radius or math.dist(m["position"], self.defense_anchor) <= 224)
         ]
         if not nearby:
@@ -980,7 +1050,8 @@ class Hunter:
             self.settings["max_monster_hp"],
             self.settings["prefer_weak"],
         )
-        if target and planner.cost <= 128:
+        current = max(self.path_cost, math.dist(self.target["position"], state["position"]))
+        if target and planner.cost <= LOCAL_SWITCH_COST and planner.cost < current / 2:
             self.adopt_target(target, state, now, "가까운 대상 우선 (전투 시작 전)")
             self.current_path = planner.path
             self.path_cost = planner.cost
@@ -1118,6 +1189,7 @@ class Hunter:
         self.area_damage = False
         if not self.ready_for_action(state, now):
             return
+        self.watch_auto_attack(state, now)
         h = self.health
         if e.trial and self.trial_deadline and now >= self.trial_deadline:
             e.pause("3분 안에 시범 처치를 완료하지 못해 정지했습니다. 대상 및 스킬 설정을 확인하세요.")
@@ -1279,22 +1351,18 @@ class Hunter:
                 self.move_at = now
             if now - self.move_at > 3 or (now - self.target_since > 25 and self.attack_started is None):
                 if self.damage_observed:
-                    e.pause("전투 중인 대상의 추격 경로가 막혀 정지했습니다. 대상을 버리지 않고 유지합니다.")
-                else:
-                    self.abandon(now, "추격 경로 정체")
+                    log.info("공격 중이던 대상의 추격 경로가 막혀 다른 대상으로 넘어갑니다.")
+                self.abandon(now, "추격 경로 정체", APPROACH_SKIP_SECONDS)
                 return
-            if not self.approach(point, state, now):
-                if self.damage_observed:
-                    self.path_goal = None
-                    self.next_input = now + 0.2
-                    if now - self.move_at > 3:
-                        e.pause("전투 대상에 접근할 경로를 찾지 못했습니다.")
-                else:
-                    self.abandon(now, "안전한 접근 경로 없음")
+            if self.approach(point, state, now):
+                self.approach_fail_since = None
+            else:
+                self.approach_failed(now, "안전한 접근 경로 없음")
             return
         if self.attack_started is not None and now - self.damage_at > 12:
             if self.damage_observed:
-                e.pause("전투 중인 대상에 12초 동안 추가 피해가 없어 정지했습니다. 현재 대상을 유지합니다.")
+                log.warning("공격 중이던 대상에 12초 동안 추가 피해가 없어 다른 대상으로 넘어갑니다.")
+                self.abandon(now, "12초 동안 추가 피해 없음", APPROACH_SKIP_SECONDS)
                 return
             self.no_damage_targets += 1
             self.abandon(now, "12초 동안 피해 없음")
@@ -1340,8 +1408,10 @@ class Hunter:
             return
         if self.settings["basic_attack"]:
             if distance > 64:
-                if not self.approach(point, state, now):
-                    self.abandon(now, "기본 공격 접근 실패")
+                if self.approach(point, state, now):
+                    self.approach_fail_since = None
+                else:
+                    self.approach_failed(now, "기본 공격 접근 실패")
                 return
             click, latest = self.fresh_click_target(state)
             if click is None or not self.visible(click, latest) or not clear_of_players(click, self.players):

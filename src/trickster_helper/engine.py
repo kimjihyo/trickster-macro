@@ -100,6 +100,7 @@ class Engine:
         self.players = []
         self.players_at = 0
         self.blockers = []
+        self.map_retry_at = 0
         self.late_check_at = 0
         self.overlay_info = {}
         self.overlay_hwnd = 0
@@ -972,6 +973,22 @@ class Engine:
         elif cmd == "close":
             self.closed = True
 
+    def follow_map(self, state, now):
+        """While idle, re-read the map after a map change so the preview follows.
+
+        Map loading makes the terrain/portal tables briefly unreadable; retry
+        once a second until they validate.
+        """
+        if (state["world"], state["map_index"]) == (self.world, self.map_index) or now < self.map_retry_at:
+            return
+        self.map_retry_at = now + 1
+        try:
+            self.prepare(self.route_spacing, state)
+        except (OSError, ValueError, RuntimeError, struct.error) as exc:
+            log.info("맵 변경 감지 · 지형 읽기 재시도 (%s)", exc)
+            return
+        log.info("맵 변경 감지 · 지도 미리보기 갱신 (맵 %s)", state["map_index"])
+
     def reconnect_if_closed(self):
         """Return False when the game window is gone and the run should end."""
         if u.IsWindow(self.hwnd):
@@ -1068,6 +1085,7 @@ class Engine:
                         self.tick(state)
                     else:
                         self.last_state = state
+                        self.follow_map(state, time.monotonic())
                 except (OSError, ValueError, RuntimeError, struct.error) as exc:
                     self.wait_or_pause("게임 상태 또는 입력 재시도 대기 · " + str(exc))
                     state = self.last_state

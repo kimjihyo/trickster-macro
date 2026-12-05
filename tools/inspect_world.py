@@ -85,6 +85,12 @@ def rtti_names(game, needle):
     return sorted(found)
 
 
+def collision_grid(game, state):
+    """The walkable layer as hex, so routing can be replayed offline."""
+    terrain = game.terrain(state)
+    return dict(width=terrain.width, height=terrain.height, cells=bytes(terrain.cells).hex())
+
+
 def actors_near(game, state, radius):
     out = []
     px, py = state["position"]
@@ -132,6 +138,7 @@ def main():
             camera=state["camera"],
             terrain=terrain_layers(game, state),
             portals=game.portal_regions(state),
+            collision=collision_grid(game, state),
             actor_kinds=Counter(f"{a['cls']} {a['vtable_rva']} kind={a['kind']}" for a in actors).most_common(),
             npc_classes=rtti_names(game, "npc"),
             actors=actors,

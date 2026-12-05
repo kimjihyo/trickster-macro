@@ -699,15 +699,17 @@ class TargetRetentionTests(unittest.TestCase):
         self.assertEqual(x.kills, 1)
         self.assertIsNone(x.missing_since)
 
-    def test_verified_damage_target_is_kept_when_combat_stalls(self):
+    def test_stalled_damaged_target_is_released_without_stopping_the_hunt(self):
+        # Used to pause the whole hunt ("갑자기 정지"); now it moves on and logs why.
         x, state, _ = self.combat()
         x.damage_observed = True
         x.attack_started = 1
         x.damage_at = 1
-        with patch.object(h, "vitals", return_value=x.health):
+        with patch.object(h, "vitals", return_value=x.health), self.assertLogs("trickster_helper", "WARNING"):
             x.tick(state, 15)
-        self.assertEqual(x.target["id"], 2)
-        self.assertTrue(self.stops)
+        self.assertIsNone(x.target)
+        self.assertFalse(self.stops)
+        self.assertEqual(x.blacklist[(1, 2)], 15 + h.APPROACH_SKIP_SECONDS)
 
 
 class LootBatchTests(unittest.TestCase):
