@@ -1,6 +1,6 @@
 # 자동 드릴
 
-↑ [AGENTS](../AGENTS.md) · 관련: [architecture](architecture.md) · [loot](loot.md) · [hunt](hunt.md) · [game-memory](game-memory.md) · [input-and-safety](input-and-safety.md)
+↑ [AGENTS](../AGENTS.md) · 관련: [drill-swap](drill-swap.md) · [architecture](architecture.md) · [loot](loot.md) · [hunt](hunt.md) · [game-memory](game-memory.md) · [input-and-safety](input-and-safety.md)
 
 ## 흐름 (`Engine.tick`, `engine.py`)
 1. 맵이 바뀌면 경로를 다시 준비하고 계속합니다. 포탈 근처나 순회 영역 밖이면 `return_to_route`로 돌아옵니다.
