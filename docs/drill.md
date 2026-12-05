@@ -1,0 +1,16 @@
+# 자동 드릴
+
+↑ [AGENTS](../AGENTS.md) · 관련: [architecture](architecture.md) · [loot](loot.md) · [hunt](hunt.md) · [game-memory](game-memory.md) · [input-and-safety](input-and-safety.md)
+
+## 흐름 (`Engine.tick`, `engine.py`)
+1. 맵이 바뀌면 경로를 다시 준비하고 계속합니다. 포탈 근처나 순회 영역 밖이면 `return_to_route`로 돌아옵니다.
+2. 몬스터가 144px 안에 있으면 `DrillDefense`가 전투를 맡습니다. 끝나면 원래 지점으로 돌아와 순회를 이어갑니다. → `drill/defense.py`
+3. `workflow_phase`와 `Engine.orphan_request`로 phase를 해석합니다. 2–6이면 `PressureController`로 게이지를 조절합니다. 크레이지 보너스 중이면 클릭 한 번으로 처리합니다.
+4. 드릴이 끝나면 `LootCollector`로 드롭을 줍습니다. → [loot](loot.md)
+5. 다음 순회 지점(`Terrain.route`, 지그재그)까지 경로를 찾아 화면 안의 안전한 지점을 클릭합니다.
+
+## 실수하기 쉬운 부분
+- **고아 요청**: 방어 시작, 일시정지, 재시도는 `pending`을 지웁니다. 이때 게임은 phase 1을 계속 보고할 수 있습니다. 드릴 모드가 꺼져 있으면 즉시, 켜져 있으면 캐릭터가 1초간 멈춰 있을 때 phase 0으로 봅니다. 이 처리가 없으면 영원히 기다립니다. (`orphan_request`, 회귀 테스트 `test_resume_and_loot_regressions.py`)
+- **방어 블랙리스트**: 사냥 쪽에서 포기한 몬스터는 `DrillDefense.blacklist`에 20초 동안 남습니다. 방어가 끝날 때마다 지워지면 같은 몬스터 때문에 드릴이 다시 멈춥니다.
+- `DrillModeGuard`는 D키를 누른 뒤 실제로 모드가 바뀌었는지 확인합니다. D는 캐릭터의 `actor_phase`가 0/1일 때만 먹힙니다.
+- 클릭은 `Mouse.allowed_click`이 포탈을 가로지르지 않는지 확인한 뒤에만 나갑니다. → [input-and-safety](input-and-safety.md)
