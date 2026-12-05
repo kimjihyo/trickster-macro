@@ -3,7 +3,9 @@ import json,math,struct,time
 from collections import deque
 from pathlib import Path
 from trickster_helper.paths import APP_DIR
-from trickster_helper.hunt.hunter import Hunter,hotbar,monsters,living,vitals
+from trickster_helper.game.actors import living,monsters
+from trickster_helper.game.player import hotbar,vitals
+from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner
 
 class DefenseEngine:

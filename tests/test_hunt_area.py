@@ -3,10 +3,11 @@ from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import trickster_helper.hunt.hunter as h
-import trickster_helper.engine as macro
+import trickster_helper.win32.input as macro
 from trickster_helper.hunt.area import plan_cast
-from trickster_helper.hunt.skills import policy,validate_settings,DEFAULTS,CastScheduler
-from trickster_helper.engine import Terrain
+from trickster_helper.hunt.settings import policy,validate_settings,DEFAULTS
+from trickster_helper.hunt.scheduler import CastScheduler
+from trickster_helper.navigation.terrain import Terrain
 import test_hunt as fixtures
 
 def mob(i,x,y,hp=100,**extra):return dict(actor=i,id=i,position=(x,y),hp=hp,max_hp=100,phase=0,**extra)

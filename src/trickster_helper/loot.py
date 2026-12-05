@@ -1,7 +1,7 @@
 """Shared read-only loot tracking and ordinary-input approach policy."""
 import math
 from trickster_helper.navigation.geometry import safe_point,clear_of_players
-from trickster_helper.hunt.control import line_clear
+from trickster_helper.navigation.geometry import line_clear
 
 class LootCollector:
     """Try Z up to three times per visible item, stopping on acknowledgement."""

@@ -7,7 +7,7 @@ from trickster_helper.drill.defense import DrillDefense,DefenseEngine
 from trickster_helper.engine import Engine
 from trickster_helper.hunt.hunter import Hunter
 from trickster_helper.hunt.planner import HuntPlanner
-from trickster_helper.engine import Terrain
+from trickster_helper.navigation.terrain import Terrain
 
 class DummyHunter:
     def __init__(self,e):

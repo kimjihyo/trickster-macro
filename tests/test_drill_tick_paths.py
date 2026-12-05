@@ -2,7 +2,7 @@
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from trickster_helper.engine import Terrain
+from trickster_helper.navigation.terrain import Terrain
 import test_drill_flow
 
 class CrazyBonusTests(unittest.TestCase):

@@ -2,10 +2,15 @@ import sys,queue,unittest
 from pathlib import Path
 from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from trickster_helper.engine import Engine,LootCollector,DropTracker,clear_of_players,request_completed
-from trickster_helper.engine import Mouse as RealMouse
-from trickster_helper.engine import LootApproach,safe_point
-from trickster_helper.engine import Game as RealGame,workflow_phase
+from trickster_helper.engine import Engine
+from trickster_helper.loot import LootCollector,DropTracker
+from trickster_helper.navigation.geometry import clear_of_players
+from trickster_helper.drill.workflow import request_completed
+from trickster_helper.win32.input import Mouse as RealMouse
+from trickster_helper.loot import LootApproach
+from trickster_helper.navigation.geometry import safe_point
+from trickster_helper.game.client import Game as RealGame
+from trickster_helper.drill.workflow import workflow_phase
 
 class Mouse:
     def __init__(self):self.clicks=[];self.keys=[];self.held=False
@@ -77,14 +82,14 @@ class DrillFlow(unittest.TestCase):
         self.assertEqual(e.loot_skipped,1);self.assertEqual(e.mouse.keys,[0x5a]*4)
         self.assertNotIn((9,3),e.drop_tracker.ignored)
     def test_rate_counts_active_minute_including_time_spent_looting(self):
-        from trickster_helper.engine import CompletionRate
+        from trickster_helper.drill.workflow import CompletionRate
         rate=CompletionRate();rate.start(0,20)
         self.assertEqual(rate.sample(10,22),12)
         self.assertEqual(rate.sample(65,23),3)
         self.assertEqual(rate.sample(75,23),1)
         rate.start(100,44);self.assertEqual(rate.sample(130,45),2)
     def test_long_drill_detour_visits_nearby_remaining_point_without_skipping_coverage(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();e.pending=None
         cells=bytearray(64*64)
         for y in range(15,43):cells[y*64+33]=1
@@ -184,7 +189,7 @@ class DrillFlow(unittest.TestCase):
         g.pointer=lambda ptr:22
         with self.assertRaises(ValueError):RealGame.portal_regions(g,state)
     def test_drill_reroutes_around_live_portal_and_never_clicks_across_it(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         pos=(520,520);goal=(680,520)
         regions=((576,512,608,528,19),)
         base=MapTerrain(64,64,bytes(4096),pos);terrain=base.avoiding_portals(regions,pos)
@@ -200,7 +205,7 @@ class DrillFlow(unittest.TestCase):
         e.targets=[(42,32)];self.tick(e,10.1)
         self.assertTrue(e.mouse.clicks);self.assertTrue(e.terrain.drill_segment_clear(pos,e.mouse.clicks[0]))
     def portal_setup(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();pos=(552,520);regions=((576,512,608,528,19),)
         self.state.update(position=pos)
         base=MapTerrain(64,64,bytes(4096),pos)
@@ -250,7 +255,7 @@ class DrillFlow(unittest.TestCase):
 
     def test_overlapping_portals_off_center_and_collision_corner(self):
         from trickster_helper.navigation.portal_escape import clear_walk
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         regions=((576,512,608,528,19),(546,494,554,508,23))
         raw=MapTerrain(64,64,bytes(4096),(552,520))
         self.assertFalse(clear_walk(raw,(552,520),(552,480),regions))
@@ -306,7 +311,7 @@ class DrillFlow(unittest.TestCase):
         self.assertEqual(e.skipped,0);self.assertEqual(e.targets,[(16,12),(16,2)])
         self.assertEqual(e.mouse.clicks,[(264,200)])
     def test_restarting_exhausted_route_retries_only_unconfirmed_sites(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();e.pending=None;e.terrain=MapTerrain(64,64,bytes(4096),(512,512))
         e.game.state=lambda:self.state
         e.index=1  # First site was drilled.
@@ -324,13 +329,13 @@ class DrillFlow(unittest.TestCase):
         self.assertTrue(e.running);self.assertEqual((e.attempts,e.index),(0,0))
         self.assertEqual(len(set(e.targets)),1521)
     def test_genuine_completion_can_be_started_again(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();e.pending=None;e.index=len(e.targets)
         e.terrain=MapTerrain(64,64,bytes(4096),(512,512));e.game.state=lambda:self.state
         self.tick(e,10);self.assertTrue(e.running);self.assertEqual(e.index,0)
         self.tick(e,10.4);self.assertTrue(e.mouse.clicks)
     def test_disconnected_component_replans_without_restart(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();e.pending=None;cells=bytearray(64*64)
         for y in range(64):cells[y*64+40]=1
         e.terrain=MapTerrain(64,64,cells,(512,512))
@@ -341,7 +346,7 @@ class DrillFlow(unittest.TestCase):
         self.assertTrue(e.running);self.assertIn((50,32),e.terrain.reachable)
         self.assertTrue(all(x>40 for x,y in e.targets))
     def test_blocked_feet_walk_back_before_drilling_without_losing_progress(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();self.state.update(position=(520,520),drill_mode=True)
         cells=bytearray(4096)
         for y in range(31,34):
@@ -361,7 +366,7 @@ class DrillFlow(unittest.TestCase):
         self.assertEqual((e.attempts,e.index),(49,1))
 
     def test_return_guard_rejects_second_wall_and_portal(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         from trickster_helper.navigation.portal_escape import clear_walk
         cells=bytearray(4096)
         cells[32*64+32]=cells[32*64+34]=1
@@ -379,7 +384,7 @@ class DrillFlow(unittest.TestCase):
         e.toggle();self.assertFalse(e.running);self.assertFalse(e.wait_reason)
 
     def test_continuous_map_change_uses_new_route_and_keeps_count(self):
-        from trickster_helper.engine import Terrain as MapTerrain
+        from trickster_helper.navigation.terrain import Terrain as MapTerrain
         e=self.make();e.attempts=49
         self.state.update(map_index=2,position=(520,520))
         e.game.terrain=lambda state:MapTerrain(64,64,bytes(4096),state['position'])

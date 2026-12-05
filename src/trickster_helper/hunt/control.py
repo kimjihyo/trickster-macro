@@ -20,20 +20,6 @@ class MovementLatch:
             self.suppressed+=1;return False
         self.point=point;self.sent=now;return True
 
-def line_clear(terrain,start,end):
-    """Supercover grid walk, including both sides of diagonal corner crossings."""
-    x,y=start;gx,gy=end;dx=gx-x;dy=gy-y;nx=abs(dx);ny=abs(dy)
-    sx=1 if dx>0 else -1;sy=1 if dy>0 else -1;ix=iy=0
-    if (x,y) not in terrain.reachable:return False
-    while ix<nx or iy<ny:
-        decision=(1+2*ix)*ny-(1+2*iy)*nx
-        if decision==0:
-            if (x+sx,y) not in terrain.reachable or (x,y+sy) not in terrain.reachable:return False
-            x+=sx;y+=sy;ix+=1;iy+=1
-        elif decision<0:x+=sx;ix+=1
-        else:y+=sy;iy+=1
-        if (x,y) not in terrain.reachable:return False
-    return True
 class AimPolicy:
     """Bounded body-point calibration, retaining points with observed responses."""
     def __init__(self):self.preferred={};self.trials={}
@@ -60,11 +46,3 @@ class CursorIntercept:
         length=math.hypot(*lead)
         if length>12:lead=(lead[0]*12/length,lead[1]*12/length)
         return (point[0]+lead[0],point[1]+lead[1])
-
-# Player::GetState at client VA 0x6c8cd0, including its walking/transform cases.
-PLAYER_PHASES=(0,-1,5,6,3,4,10,9,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,2,29,30,31,-1,27,2,0,0,0,0,27,3)
-def decode_player_phase(code,movement,transformed=False):
-    if transformed:
-        value={1:-1,4:3,7:9,26:2}.get(code,0)
-    else:value=PLAYER_PHASES[code] if 0<=code<len(PLAYER_PHASES) else 0
-    return (2 if movement==2 else 1) if value==-1 else value

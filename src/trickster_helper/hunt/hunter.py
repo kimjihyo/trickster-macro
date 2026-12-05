@@ -1,105 +1,24 @@
 """Read-only combat state and ordinary input for the analyzed client."""
 import math,struct,time,json
-from pathlib import Path
-from trickster_helper.paths import LOG_DIR
 from collections import deque
-from trickster_helper.hunt.control import ActionGate,MovementLatch,line_clear,AimPolicy
-from trickster_helper.navigation.geometry import safe_point,clear_of_players,clear_of_monsters
+from trickster_helper.paths import LOG_DIR
+from trickster_helper.game.actors import dead_target_snapshot,live_target_snapshot,living,monsters
+from trickster_helper.game.player import hotbar,vitals
+from trickster_helper.game.skills import SkillBook,active_effect_skills
+from trickster_helper.hunt.control import ActionGate,MovementLatch,AimPolicy
+from trickster_helper.hunt.scheduler import CastScheduler
+from trickster_helper.hunt.settings import load_settings,policy,validate_settings
+from trickster_helper.navigation.geometry import safe_point,clear_of_players,clear_of_monsters,line_clear
 from trickster_helper.loot import LootCollector,DropTracker,LootApproach,pickup_ground_safe,ground_outside_self
 from trickster_helper.hunt.planner import HuntPlanner,identity
 from trickster_helper.hunt.area import plan_cast, select_attack, cluster_position
-from trickster_helper.hunt.skills import SkillBook,CastScheduler,load_settings,policy,validate_settings,active_effect_skills
 
-SKILLS={1004:('불굴의 투지','attack',5.0),1003:('백발백중','buff',120.0),1002:('고동치는 심장','buff',120.0)}
-MONSTER_VTABLES={0x9dc354,0x9dc6a4}  # Monster and NonResidentMonster primary vtables.
 
-def vitals(game,state):
-    raw=game.read(state['actor']+0x1c4,0x30)
-    hp,mp=struct.unpack_from('<ii',raw)
-    max_mp=struct.unpack_from('<i',raw,0x14)[0]
-    max_hp=struct.unpack_from('<i',raw,0x2c)[0]
-    if not (0<max_hp<10000000 and 0<max_mp<10000000 and 0<=hp<=max_hp and 0<=mp<=max_mp):
-        raise RuntimeError('HP/MP 구조 검증 실패')
-    return dict(hp=hp,mp=mp,max_hp=max_hp,max_mp=max_mp)
-
-def hotbar(game,state):
-    ui=game.pointer(state['root']+0x570);q=game.pointer(ui+0x1bec)
-    layout=struct.unpack('<i',game.read(q+0x4d8,4))[0]
-    page=struct.unpack('<h',game.read(q+0x4dc,2))[0]
-    if not 0<=layout<2 or not 0<=page<5:raise RuntimeError('단축키 페이지 검증 실패')
-    grid=game.pointer(q+0x468+(layout*5+page)*4)
-    slots=[]
-    for i in range(8):
-        ptr=game.pointer(grid+0x1fc+i*4)
-        if not ptr:continue
-        raw=game.read(ptr+0x234,0x20)
-        item,skill=struct.unpack_from('<II',raw);kind=struct.unpack_from('<i',raw,0x14)[0]
-        slot={'key':0x70+i,'slot':i+1,'skill':skill if kind==1 else 0,'item':item if kind==0 else 0}
-        if slot['item']:
-            param=game.pointer(item+0x24)
-            slot['category']=struct.unpack('<i',game.read(param+0xc,4))[0]
-            slot['count']=struct.unpack('<i',game.read(item+0x28,4))[0]
-        slots.append(slot)
-    return (layout,page),slots
-
-def monsters(game,state):
-    table,mask=struct.unpack('<II',game.read(state['root']+0x38,8))
-    if not table or mask>4095 or (mask+1)&mask:raise RuntimeError('몬스터 테이블 검증 실패')
-    buckets=struct.unpack('<'+str(mask+1)+'I',game.read(table,(mask+1)*4))
-    seen=set();out=[];ghost_enabled=None
-    for node in buckets:
-        while node and node not in seen and len(seen)<2048:
-            seen.add(node)
-            try:
-                _,entry,next_node=struct.unpack('<III',game.read(node,12))
-                actor=game.pointer(entry+8)
-                if actor and game.pointer(actor)-game.base in MONSTER_VTABLES:
-                    raw=game.read(actor,0x1f4)
-                    phase=struct.unpack_from('<i',raw,0x1c)[0]
-                    ident,kind=struct.unpack_from('<HH',raw,0x38)
-                    owner=struct.unpack_from('<I',raw,0x64)[0]
-                    x,y=struct.unpack_from('<hh',raw,0x6c)
-                    hp=struct.unpack_from('<i',raw,0x1c4)[0];maximum=struct.unpack_from('<i',raw,0x1f0)[0]
-                    ghost=bool(raw[0x180])
-                    if ghost and ghost_enabled is None:ghost_enabled=bool(game.read(state['actor']+0x33dc,1)[0])
-                    if kind==3 and owner==state['root'] and ((x>=0 and y>=0) or hp<=0) and 0<maximum<10000000:
-                        bounds=struct.unpack_from('<4h',raw,0x84)
-                        if not (-256<=bounds[0]<bounds[2]<=256 and -256<=bounds[1]<bounds[3]<=256):
-                            bounds=(-24,-64,24,8)
-                        out.append(dict(actor=actor,id=ident,position=(x,y),bounds=bounds,hp=hp,max_hp=maximum,phase=phase,template=struct.unpack_from('<H',raw,0x1c0)[0],ghost=ghost,targetable=not ghost or bool(ghost_enabled)))
-                node=next_node
-            except (OSError,struct.error):break
-    return out
-
-def living(m):return m['hp']>0 and m['phase']>=0 and m.get('targetable',True)
 def signature(slots):
     # An empty potion stack may disappear from the hotbar. Recovery keys are
     # selected from each fresh snapshot, so only other bindings need to match.
     return [(s['slot'],s['skill'],s['item']) for s in slots
             if s['skill'] or (s['item'] and s.get('category') not in (10,11))]
-
-def live_target_snapshot(game,state,target):
-    try:
-        raw=game.read(target['actor'],0x1f4)
-        vtable=struct.unpack_from('<I',raw)[0]
-        ident,kind=struct.unpack_from('<HH',raw,0x38);owner=struct.unpack_from('<I',raw,0x64)[0]
-        hp=struct.unpack_from('<i',raw,0x1c4)[0];position=struct.unpack_from('<hh',raw,0x6c)
-        if vtable-game.base not in MONSTER_VTABLES or ident!=target['id'] or kind!=3 or owner!=state['root'] or hp<=0 or min(position)<0:return None
-        ghost=bool(raw[0x180])
-        if ghost and not game.read(state['actor']+0x33dc,1)[0]:return None
-        return dict(target,hp=hp,position=position,phase=struct.unpack_from('<i',raw,0x1c)[0],ghost=ghost,targetable=True)
-    except (OSError,struct.error):return None
-
-def dead_target_snapshot(game,state,target):
-    """Recover a verified death snapshot when the actor left the active hash."""
-    try:
-        raw=game.read(target['actor'],0x1f4)
-        vtable=struct.unpack_from('<I',raw)[0]
-        ident,kind=struct.unpack_from('<HH',raw,0x38);owner=struct.unpack_from('<I',raw,0x64)[0]
-        hp=struct.unpack_from('<i',raw,0x1c4)[0]
-        if vtable-game.base not in MONSTER_VTABLES or ident!=target['id'] or kind!=3 or owner!=state['root'] or hp!=0:return None
-        return dict(target,hp=0)
-    except (OSError,struct.error,AttributeError):return None
 
 class Hunter:
     def __init__(self,engine):

@@ -3,6 +3,8 @@ import ctypes as c
 from ctypes import wintypes as w
 import tkinter as tk
 
+from trickster_helper.win32.api import u
+
 class GameOverlay:
     def __init__(self,parent,engine):
         self.e=engine;self.visible=True;self.last_bounds=None;self.snapshot={}
@@ -58,7 +60,6 @@ class GameOverlay:
             if not self.win.winfo_viewable():self.win.deiconify()
             scaled=e.mouse.scaled_window()
             # Use the same validated Win32 functions as the macro.
-            from trickster_helper.highlight import u
             if scaled:
                 left=c.c_ssize_t(u.GetPropW(scaled,'Magpie.DestLeft') or 0).value
                 right=c.c_ssize_t(u.GetPropW(scaled,'Magpie.DestRight') or 0).value

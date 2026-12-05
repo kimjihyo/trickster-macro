@@ -6,70 +6,20 @@ Run with administrator rights. Close with Ctrl+Alt+F10.
 """
 import ctypes as c
 from ctypes import wintypes as w
-import hashlib,json,struct,sys,time,traceback
-from pathlib import Path
+import json,struct,time,traceback
 import tkinter as tk
 
 from trickster_helper.paths import APP_DIR
+from trickster_helper.win32.api import MBI,k,u
+from trickster_helper.win32.process import DETECTOR_VTABLE_RVA,ROOT_RVA,SIZE_RVA,ProcessReader,find_game
+
 HERE=APP_DIR
 STATUS=HERE/'trickster_highlight_status.json'
-EXPECTED_IMAGE_SIZE=0x1959000
-ROOT_RVA=0xCF2C60
-SIZE_RVA=0xCF9E50
-DETECTOR_VTABLE_RVA=0x9BBEDC
-k=c.WinDLL('kernel32',use_last_error=True)
-u=c.WinDLL('user32',use_last_error=True)
-p=c.WinDLL('psapi',use_last_error=True)
-k.OpenProcess.argtypes=[w.DWORD,w.BOOL,w.DWORD];k.OpenProcess.restype=w.HANDLE
-k.CloseHandle.argtypes=[w.HANDLE]
-k.ReadProcessMemory.argtypes=[w.HANDLE,c.c_void_p,c.c_void_p,c.c_size_t,c.POINTER(c.c_size_t)]
-k.VirtualQueryEx.argtypes=[w.HANDLE,c.c_void_p,c.c_void_p,c.c_size_t];k.VirtualQueryEx.restype=c.c_size_t
-p.EnumProcessModulesEx.argtypes=[w.HANDLE,c.c_void_p,w.DWORD,c.POINTER(w.DWORD),w.DWORD]
-u.GetForegroundWindow.restype=w.HWND
-u.GetWindowLongW.argtypes=[w.HWND,c.c_int];u.GetWindowLongW.restype=c.c_long
-u.SetWindowLongW.argtypes=[w.HWND,c.c_int,c.c_long]
-u.GetClientRect.argtypes=[w.HWND,c.POINTER(w.RECT)]
-u.ClientToScreen.argtypes=[w.HWND,c.POINTER(w.POINT)]
-u.IsWindow.argtypes=[w.HWND];u.IsIconic.argtypes=[w.HWND]
-u.GetAsyncKeyState.argtypes=[c.c_int];u.GetAsyncKeyState.restype=c.c_short
-CALLBACK=c.WINFUNCTYPE(w.BOOL,w.HWND,w.LPARAM)
-u.EnumWindows.argtypes=[CALLBACK,w.LPARAM]
-u.GetWindowTextW.argtypes=[w.HWND,w.LPWSTR,c.c_int]
-u.GetWindowThreadProcessId.argtypes=[w.HWND,c.POINTER(w.DWORD)]
 
-class MBI(c.Structure):
-    _fields_=[('BaseAddress',c.c_void_p),('AllocationBase',c.c_void_p),
-        ('AllocationProtect',w.DWORD),('PartitionId',w.WORD),('RegionSize',c.c_size_t),
-        ('State',w.DWORD),('Protect',w.DWORD),('Type',w.DWORD)]
-
-def find_game():
-    hits=[]
-    @CALLBACK
-    def visit(hwnd,_):
-        title=c.create_unicode_buffer(512);u.GetWindowTextW(hwnd,title,len(title))
-        if title.value.strip()=='Trickster Don Cavalier':
-            pid=w.DWORD();u.GetWindowThreadProcessId(hwnd,c.byref(pid));hits.append((hwnd,pid.value))
-        return True
-    u.EnumWindows(visit,0)
-    if len(hits)!=1:raise RuntimeError(f'Expected one Trickster window; found {len(hits)}')
-    return hits[0]
-
-class Reader:
+class DetectorReader(ProcessReader):
+    """Adds the item-detector scan used only by the highlight overlay."""
     def __init__(self,pid):
-        self.handle=k.OpenProcess(0x410,False,pid)
-        if not self.handle:raise c.WinError(c.get_last_error())
-        modules=(c.c_void_p*2048)();needed=w.DWORD()
-        if not p.EnumProcessModulesEx(self.handle,modules,c.sizeof(modules),c.byref(needed),3):
-            raise c.WinError(c.get_last_error())
-        self.base=modules[0]
-        header=self.read(self.base,4096)
-        pe=struct.unpack_from('<I',header,0x3c)[0]
-        if header[:2]!=b'MZ' or struct.unpack_from('<I',header,pe+0x50)[0]!=EXPECTED_IMAGE_SIZE:
-            raise RuntimeError('Different client build; refusing to use unverified offsets')
-        # Verify the relocated vtable functions against the analyzed build.
-        table=self.read(self.base+DETECTOR_VTABLE_RVA,16)
-        if struct.unpack('<4I',table)!=tuple(self.base+x for x in [0x9ede0,0x9ec00,0x9f130,0x9ed80]):
-            raise RuntimeError('Detector signature mismatch')
+        super().__init__(pid)
         self.detectors=[]
         self.cached_points=[];self.cached_at=0;self.cached_world=None
         self.previous_timers={}
@@ -78,12 +28,6 @@ class Reader:
             if seed.get('pid')==pid and time.time()-seed['time']<180:
                 self.cached_points=seed['coordinates'];self.cached_at=seed['time'];self.cached_world=seed['world']
         except (OSError,ValueError,KeyError):pass
-    def read(self,address,size):
-        if size<0 or size>4*1024*1024:raise ValueError('Read size outside limit')
-        buf=c.create_string_buffer(size);got=c.c_size_t()
-        if not k.ReadProcessMemory(self.handle,address,buf,size,c.byref(got)) and got.value==0:
-            raise c.WinError(c.get_last_error())
-        return buf.raw[:got.value]
     def pointer(self,address):return struct.unpack('<I',self.read(address,4))[0]
     def scan(self):
         needle=struct.pack('<I',self.base+DETECTOR_VTABLE_RVA);found=[];address=0;region=MBI()
@@ -134,13 +78,12 @@ class Reader:
             self.cached_points=[]
         return {'camera':camera,'render_size':[width,height],'points':self.cached_points,
                 'age_seconds':round(time.time()-self.cached_at,1) if self.cached_points else None}
-    def close(self):k.CloseHandle(self.handle)
 
 def main():
     if not c.windll.shell32.IsUserAnAdmin():raise RuntimeError('Run this program as administrator')
     try:u.SetProcessDPIAware()
     except OSError:pass
-    hwnd,pid=find_game();reader=Reader(pid);reader.scan()
+    hwnd,pid=find_game();reader=DetectorReader(pid);reader.scan()
     root=tk.Tk();root.withdraw();root.overrideredirect(True)
     root.configure(bg='#010101');root.attributes('-topmost',True)
     root.attributes('-transparentcolor','#010101')

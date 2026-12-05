@@ -1,7 +1,7 @@
 """Hunting settings embedded in the existing helper window."""
 import tkinter as tk
 from tkinter import ttk,messagebox
-from trickster_helper.hunt.skills import load_settings,save_settings,policy
+from trickster_helper.hunt.settings import load_settings,save_settings,policy
 
 LABELS={'unknown':'미확인','attack':'공격','buff':'버프','heal':'회복','passive':'패시브','off':'사용 안 함','auto':'자동 분류'}
 REVERSE={v:k for k,v in LABELS.items()}

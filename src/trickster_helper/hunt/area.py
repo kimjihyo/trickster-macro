@@ -2,7 +2,7 @@
 import math
 from dataclasses import dataclass,field
 from trickster_helper.navigation.geometry import safe_point,clear_of_monsters,clear_of_players
-from trickster_helper.hunt.control import line_clear
+from trickster_helper.navigation.geometry import line_clear
 from trickster_helper.hunt.planner import identity
 from trickster_helper.loot import ground_outside_self,pickup_ground_safe
 

@@ -10,7 +10,8 @@ from unittest.mock import patch
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import trickster_helper.engine as macro
 import trickster_helper.hunt.hunter as hunt
-import trickster_helper.hunt.skills as skills
+import trickster_helper.game.skills as game_skills
+import trickster_helper.hunt.settings as skills
 import trickster_helper.keymap as keymap
 
 BASE=0x400000
@@ -282,7 +283,7 @@ class SkillBookTests(unittest.TestCase):
         m.u32(0x406000,0,0x407000,0);m.u32(0x407000+0xb0,1003)
         meta2=bytearray(0x78);struct.pack_into('<III',meta2,0,1003,3,0);struct.pack_into('<I',meta2,0x48,0);m.put(0x407000+8,meta2)
         m.put(0x404000+2048,bytes(16))
-        return skills.SkillBook(make_game(m)),actor
+        return game_skills.SkillBook(make_game(m)),actor
     def test_learned_skills_validate_level_and_param(self):
         book,actor=self.book()
         self.assertEqual(book.learned(actor),{1004:{'level':3,'param':0x401000}})

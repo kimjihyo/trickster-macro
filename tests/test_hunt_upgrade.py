@@ -1,9 +1,11 @@
 import sys,unittest
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
-from trickster_helper.engine import Terrain
+from trickster_helper.navigation.terrain import Terrain
 from trickster_helper.hunt.planner import HuntPlanner,identity
-from trickster_helper.hunt.skills import policy,CastScheduler,validate_settings,DEFAULTS,SkillBook
+from trickster_helper.hunt.settings import policy,validate_settings,DEFAULTS
+from trickster_helper.hunt.scheduler import CastScheduler
+from trickster_helper.game.skills import SkillBook
 
 def mob(key,x,y,hp=100):return dict(actor=10000+key,id=key,position=(x*16+8,y*16+8),hp=hp,max_hp=hp,phase=0)
 def skill(key=1,role='attack',**extra):
@@ -116,16 +118,16 @@ class ActiveBuffTests(unittest.TestCase):
         memory={1000+0x404:head,2000+2*40:node,3000:effect}
         return SimpleNamespace(base=0xa30000,read=lambda a,n:bytes(memory[a][:n])),memory
     def test_follows_active_chain_ignoring_retained_slots(self):
-        from trickster_helper.hunt.skills import active_effect_skills
+        from trickster_helper.game.skills import active_effect_skills
         game,_=self.reader();self.assertEqual(active_effect_skills(game,{'actor':1000}),{1009})
     def test_empty_chain_does_not_report_removed_buff(self):
         import struct
-        from trickster_helper.hunt.skills import active_effect_skills
+        from trickster_helper.game.skills import active_effect_skills
         game,memory=self.reader();head=memory[1000+0x404];struct.pack_into('<I',head,8,0);struct.pack_into('<i',head,0x24,-1)
         self.assertEqual(active_effect_skills(game,{'actor':1000}),set())
     def test_corrupt_cycle_is_unknown_not_empty(self):
         import struct
-        from trickster_helper.hunt.skills import active_effect_skills
+        from trickster_helper.game.skills import active_effect_skills
         game,memory=self.reader();struct.pack_into('<i',memory[2080],0x20,2)
         with self.assertRaises(ValueError):active_effect_skills(game,{'actor':1000})
 

@@ -4,8 +4,9 @@ from unittest.mock import patch
 from types import SimpleNamespace
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
 import trickster_helper.hunt.hunter as h
-from trickster_helper.engine import Terrain
-from trickster_helper.hunt.skills import DEFAULTS,validate_settings
+from trickster_helper.game.actors import MONSTER_VTABLES
+from trickster_helper.navigation.terrain import Terrain
+from trickster_helper.hunt.settings import DEFAULTS,validate_settings
 
 class HuntTests(unittest.TestCase):
     def make(self):
@@ -256,11 +257,11 @@ class HuntTests(unittest.TestCase):
 
 class ControlTests(unittest.TestCase):
     def test_line_smoothing_rejects_diagonal_corner_cut(self):
-        from trickster_helper.hunt.control import line_clear
+        from trickster_helper.navigation.geometry import line_clear
         terrain=SimpleNamespace(reachable={(0,0),(1,1),(0,1)})
         self.assertFalse(line_clear(terrain,(0,0),(1,1)))
     def test_line_smoothing_does_not_cross_wall(self):
-        from trickster_helper.hunt.control import line_clear
+        from trickster_helper.navigation.geometry import line_clear
         terrain=SimpleNamespace(reachable={(x,y) for x in range(10) for y in range(10)}-{(5,y) for y in range(10)})
         self.assertFalse(line_clear(terrain,(2,2),(8,2)));self.assertTrue(line_clear(terrain,(2,2),(4,3)))
     def test_motion_latch_allows_changed_goal_and_stall_retry(self):
@@ -290,7 +291,7 @@ class AimTests(unittest.TestCase):
 
 class InputBoundaryTests(unittest.TestCase):
     def game(self):
-        raw=bytearray(0x1f4);struct.pack_into('<I',raw,0,0xa30000+next(iter(h.MONSTER_VTABLES)))
+        raw=bytearray(0x1f4);struct.pack_into('<I',raw,0,0xa30000+next(iter(MONSTER_VTABLES)))
         struct.pack_into('<HH',raw,0x38,7,3);struct.pack_into('<I',raw,0x64,100)
         struct.pack_into('<hh',raw,0x6c,700,600);struct.pack_into('<i',raw,0x1c4,100)
         latest=dict(root=100,map_index=10,camera=(200,200),position=(650,600))
@@ -330,7 +331,7 @@ class MovingInputTests(unittest.TestCase):
         predictor=CursorIntercept();predictor.sample((500,500),(0,0),10)
         self.assertEqual(predictor.sample((900,500),(0,0),10.02),(900,500))
     def test_click_tracks_motion_over_several_frames_before_press(self):
-        from trickster_helper.engine import Mouse
+        from trickster_helper.win32.input import Mouse
         mouse=Mouse(1);events=[];mouse.foreground=lambda:True
         mouse.move_to=lambda p,s:events.append(('move',p));mouse.button=lambda down:events.append(('button',down))
         points=iter([(500+i*4,500) for i in range(4)])
@@ -340,7 +341,7 @@ class MovingInputTests(unittest.TestCase):
         self.assertEqual([e[0] for e in events],['move']*4+['button']*2)
         self.assertGreaterEqual(events[3][1][0],512)
     def test_target_disappearing_during_hover_is_not_clicked(self):
-        from trickster_helper.engine import Mouse
+        from trickster_helper.win32.input import Mouse
         mouse=Mouse(1);buttons=[];mouse.move_to=lambda p,s:None;mouse.button=buttons.append
         values=iter([((500,500),dict(camera=(0,128),render=(1024,768))),(None,None)])
         with patch('trickster_helper.engine.time.sleep'):
@@ -483,7 +484,7 @@ class SmoothLootApproachTests(unittest.TestCase):
         self.assertEqual(approach.step(10.3,state,item,terrain,[],close=True,drops=[item])[0],'wait')
         self.assertEqual(approach.step(10.8,state,item,terrain,[],close=True,drops=[item])[0],'move')
     def test_waypoint_never_shortcuts_through_wall(self):
-        from trickster_helper.hunt.control import line_clear
+        from trickster_helper.navigation.geometry import line_clear
         approach,terrain,state,item=self.make()
         cells=bytearray(128*128)
         for y in range(10,50):cells[y*128+40]=1
@@ -580,7 +581,7 @@ class RealDropRegressionTests(unittest.TestCase):
         self.assertTrue(pickup_ground_safe((500,480),[item]))
         self.assertFalse(pickup_ground_safe((500,500),[item]))
     def test_player_animation_is_not_lifecycle_state(self):
-        from trickster_helper.engine import Game
+        from trickster_helper.game.client import Game
         values={1000:2000,2000+0x74:0xa30000+0x2c8cd0,1000+0x508:1,1000+0x4f8:2,1000+0x178:2,1000+0x1c:0}
         fake=SimpleNamespace(base=0xa30000,pointer=lambda p:values[p],read=lambda p,n:bytes(n))
         result=Game.animation_state(fake,1000)
@@ -592,7 +593,7 @@ class RealDropRegressionTests(unittest.TestCase):
 
 class GroundItemVisibilityTests(unittest.TestCase):
     def test_unselectable_ghost_drop_is_not_loot_target(self):
-        from trickster_helper.engine import Game
+        from trickster_helper.game.client import Game
         raw=bytearray(0x224);struct.pack_into('<I',raw,0x64,1000);struct.pack_into('<H',raw,0x38,7)
         struct.pack_into('<hh',raw,0x6c,500,500);struct.pack_into('<4h',raw,0x84,-12,-9,14,8);raw[0x180]=1
         memory={1000+0x38:struct.pack('<II',2000,0),2000:struct.pack('<I',3000),3000:struct.pack('<III',0,4000,0),5000:bytes(raw),9000+0x33dc:bytes([0])}
