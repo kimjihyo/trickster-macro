@@ -165,8 +165,17 @@ class DaemonApiTests(unittest.TestCase):
             patch.object(d, "load_settings", return_value=d.load_settings()),
             patch.object(d, "save_settings", side_effect=lambda s: s) as save,
         ):
-            self.request("PUT", "/hunt", {"monster_filter": [" 코라퓨퓨 "], "item_filter": ["카오스 드릴"]})
+            self.request(
+                "PUT",
+                "/hunt",
+                {
+                    "monster_filter": [" 코라퓨퓨 "],
+                    "item_filter": ["카오스 드릴"],
+                    "drill_item_filter": ["강철조각"],
+                },
+            )
             saved = save.call_args[0][0]
+            self.assertEqual(saved["drill_item_filter"], ["강철조각"])
             self.assertEqual(saved["monster_filter"], [" 코라퓨퓨 "])  # cleaned by validate_settings
             self.assertEqual(saved["item_filter"], ["카오스 드릴"])
             self.request("PUT", "/hunt", {"monster_filter": None, "item_filter": None})
@@ -176,6 +185,7 @@ class DaemonApiTests(unittest.TestCase):
             body = self.request("GET", "/hunt")[1]
         self.assertIn("monster_filter", body["settings"])
         self.assertIn("item_filter", body["settings"])
+        self.assertIn("drill_item_filter", body["settings"])
 
     def test_start_is_queued_as_a_non_toggling_start(self):
         self.d.connected = True

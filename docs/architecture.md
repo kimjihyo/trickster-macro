@@ -43,5 +43,5 @@
 | `POST /command` | `activity`(drill/hunt, 실행 중이면 정지), `start`(drill/hunt, 이미 실행 중이면 그대로 — MCP용), `pause`, `prepare`(발굴 간격, 실행 중 거부), `defense`(드릴 중 방어 on/off, 설정 파일 `drill_defense`에 저장), `shutdown` |
 | `GET /terrain` | 미니맵: 충돌 격자(base64), 순회 지점 |
 | `POST /items/use`, `POST /items/list`, `GET /jobs/<id>` | 인벤토리 아이템 사용, 탭 목록 읽기. 202로 작업 id를 돌려주고 결과는 `/jobs`로 확인 → [mcp](mcp.md) |
-| `GET/PUT /hunt` | 기본 공격, HP/MP 회복약 %, 몬스터 필터(`monster_filter`), 아이템 필터(`item_filter`): 직접 입력한 이름 목록, `null`이면 전부. 퀵슬롯 스킬 on/off. 저장해도 사냥을 멈추지 않음(`hunt_settings` 명령) |
+| `GET/PUT /hunt` | 기본 공격, HP/MP 회복약 %, 몬스터 필터(`monster_filter`), 아이템 필터(`item_filter`), 자동드릴 아이템 필터(`drill_item_filter`): 직접 입력한 이름 목록, `null`이면 전부. 퀵슬롯 스킬 on/off. 저장해도 사냥을 멈추지 않음(`hunt_settings` 명령) |
 | `GET /logs`, `GET /logs/archive` | `helper.log` 끝부분, 로그 폴더 zip |

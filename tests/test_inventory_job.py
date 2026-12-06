@@ -21,16 +21,24 @@ class Bag:
         self.open = False
         self.scroll = 0
         self.refuse = False  # double-clicks do nothing (cooldown)
+        self.faults = {}  # nth double-click -> "hold" | "other" | "two"
+        self.doubles = 0
+        self.held = None  # item picked up onto the cursor
+        self.glitch_reads = set()  # snapshot numbers that miss the target (mid-update)
+        self.reads = 0
+        self.now = 0
 
     def total_rows(self):
         top = max((s["index"] for s in self.tabs[self.tab]), default=0)
         return max(8, top // 7 + 1)
 
     def snapshot(self):
+        self.reads += 1
         first, last = self.scroll * 7, (self.scroll + 8) * 7
         slots = [
             dict(s, id=1000 + s["index"], category=10, level=1, visible=first <= s["index"] < last)
             for s in self.tabs[self.tab]
+            if not (self.reads in self.glitch_reads and s["name"] == "500 겔더 쿠폰")
         ]
         return dict(
             open=self.open,
@@ -64,9 +72,33 @@ class BagMouse(test_drill_flow.Mouse):
     def click_ui(self, point, bounds, state, *, double=False):
         self.ui.append((point, double))
         bag = self.bag
+        self.times = getattr(self, "times", []) + [(bag.now, double)]
+        if not double and bag.held:
+            snap = bag.snapshot()
+            item = bag.held
+            if point == slot_center(snap, item["index"]):
+                bag.tabs[bag.tab].append(item)
+                bag.held = None
+            return True
         for name, tab in TABS.items():
             if point == (RECT[0] + tab[0], RECT[1] + tab[1]):
                 bag.tab, bag.scroll = name, 0
+                return True
+        if double:
+            bag.doubles += 1
+            fault = bag.faults.get(bag.doubles)
+            items = bag.tabs[bag.tab]
+            target = next((s for s in items if point == slot_center(bag.snapshot(), s["index"])), None)
+            if fault == "hold" and target:
+                items.remove(target)
+                bag.held = target
+                return True
+            if fault == "other":
+                wing = next(s for s in items if s is not target)
+                wing["life"] -= 1
+                return True
+            if fault == "two" and target:
+                target["life"] -= 2
                 return True
         if double and not bag.refuse:
             snap = bag.snapshot()
@@ -101,10 +133,11 @@ class JobCase(unittest.TestCase):
         e.focus_game = lambda timeout=1.5: True
         return e
 
-    def run_job(self, e, spec, start=10.0, stop=30.0, step=0.05):
+    def run_job(self, e, spec, start=10.0, stop=60.0, step=0.05):
         e.begin_job(spec)
         t = start
         while e.job is not None and t <= stop:
+            self.bag.now = round(t, 3)
             e.tick_job(self.case.state, round(t, 3))
             t += step
         return e.jobs[spec["id"]]
@@ -178,6 +211,78 @@ class UseItemTests(JobCase):
         e.tick_job(self.case.state, 11.0)
         self.assertIsNone(e.job)
         self.assertIn("닫혔습니다", e.jobs["a"]["reason"])
+
+
+class UseSafetyTests(JobCase):
+    """Live 2026-12-06: "500 겔더 쿠폰 모두 사용" used another item (a return
+    wing teleported the character) and reported 63/63 after 20 real uses."""
+
+    def coupons(self):
+        return next(s for s in self.bag.tabs["use"] if s["name"] == "500 겔더 쿠폰")
+
+    def test_double_clicks_are_spaced_beyond_the_double_click_time(self):
+        e = self.make(coupons())
+        self.run_job(e, dict(id="a", kind="use", name="500 겔더 쿠폰", count=4))
+        times = [t for t, double in e.mouse.times if double]
+        self.assertEqual(len(times), 4)
+        self.assertTrue(
+            all(b - a >= InventoryJob.USE_GAP - 1e-9 for a, b in zip(times, times[1:], strict=False))
+        )
+        self.assertGreater(InventoryJob.USE_GAP, 0.5)
+
+    def test_stack_picked_up_onto_the_cursor_is_put_back_and_not_counted(self):
+        e = self.make(coupons())
+        self.bag.faults = {3: "hold"}
+        status = self.run_job(e, dict(id="a", kind="use", name="500 겔더 쿠폰", count=10))
+        self.assertEqual(status["state"], "failed")
+        self.assertEqual(status["used"], 2)  # not 2 + the 84 that "vanished"
+        self.assertIn("커서", status["reason"])
+        self.assertIsNone(self.bag.held)  # dropped back into its cell
+        self.assertEqual(self.coupons()["life"], 84)
+        self.assertEqual(sum(double for _, double in e.mouse.ui), 3)  # no clicking on
+
+    def test_another_item_changing_stops_at_once(self):
+        e = self.make(coupons())
+        self.bag.faults = {2: "other"}
+        status = self.run_job(e, dict(id="a", kind="use", name="500 겔더 쿠폰", count=10))
+        self.assertEqual((status["state"], status["used"]), ("failed", 1))
+        self.assertIn("다른 칸", status["reason"])
+        self.assertEqual(sum(double for _, double in e.mouse.ui), 2)
+
+    def test_stack_dropping_by_more_than_one_is_not_counted(self):
+        e = self.make(coupons())
+        self.bag.faults = {1: "two"}
+        status = self.run_job(e, dict(id="a", kind="use", name="500 겔더 쿠폰", count=5))
+        self.assertEqual((status["state"], status["used"]), ("failed", 0))
+
+    def test_map_change_mid_job_stops_it(self):
+        e = self.make(coupons())
+        e.begin_job(dict(id="a", kind="use", name="500 겔더 쿠폰", count=10))
+        for t in (10, 10.2, 10.4, 10.6, 10.8):
+            e.tick_job(self.case.state, t)
+        self.case.state["map_index"] = 6  # a return wing went off
+        e.tick_job(self.case.state, 11)
+        self.assertIsNone(e.job)
+        self.assertEqual(e.jobs["a"]["state"], "failed")
+        self.assertIn("맵이 바뀌어", e.jobs["a"]["reason"])
+
+    def test_a_momentary_read_without_the_stack_is_not_a_use(self):
+        e = self.make(coupons())
+        self.bag.glitch_reads = {12, 13}  # the list is mid-update for one tick or two
+        status = self.run_job(e, dict(id="a", kind="use", name="500 겔더 쿠폰", count=3))
+        self.assertEqual((status["state"], status["used"]), ("done", 3))
+        self.assertEqual(self.coupons()["life"], 83)
+
+    def test_cancelled_or_broken_jobs_never_report_done(self):
+        e = self.make(coupons())
+        e.begin_job(dict(id="a", kind="use", name="500 겔더 쿠폰", count=10))
+        for t in (10, 10.2, 10.4, 10.6, 10.8, 11.0):
+            e.tick_job(self.case.state, t)
+        e.game.inventory = lambda root: (_ for _ in ()).throw(
+            RuntimeError("인벤토리 칸 목록이 변경 중입니다.")
+        )
+        e.tick_job(self.case.state, 11.2)
+        self.assertEqual(e.jobs["a"]["state"], "failed")
 
 
 class ListItemTests(JobCase):
