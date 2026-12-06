@@ -5,20 +5,35 @@ def safe_point(x, y, width, height):
     return 245 <= x <= width - 340 and 155 <= y <= height - 250
 
 
+def hud_rects(width, height):
+    """Fixed HUD pieces as (left, top, right, bottom) render px, anchored to the
+    screen edges. Measured on a 1024x768 screenshot (2026-12-06) plus margin."""
+    return (
+        (0, 0, 620, 125),  # level/EXP, HP/MP, money and buffs; party frames below them
+        (width - 148, 0, width, 176),  # minimap
+        (width - 215, 176, width, 264),  # quest view where it opens
+        (width - 215, height - 290, width, height - 200),  # quest view's other default place
+        (0, height - 134, 556, height),  # chat window
+        (550, height - 97, 708, height),  # quick slots
+        (550, height - 28, width, height),  # menu bar
+    )
+
+
 def travel_point(x, y, width, height):
-    """World-click area for travel: the screen minus the fixed HUD.
+    """World-click area for travel: the screen minus the fixed HUD pieces.
 
     ``safe_point`` keeps drill/hunt clicks near the centre. Travel must also
-    reach portals at the screen edge of small maps (the camera stops at the map
-    border: 아쿠아리스 여관's exit is at screen x 824..924). Measured at
-    1024x768 on 2026-12-06, anchored to the edges: status bars and party
-    (top 125 px), chat, quick slots and menu bar (bottom 135 px) and the quest
-    panel's default place on the right. Open windows (the inventory) are
-    avoided by the caller.
+    reach portals at the screen edge of small maps: the camera stops at the map
+    border (아쿠아리스 여관's exit is at screen x 824..924; a portal at a map's
+    bottom stays near the screen bottom, where only the chat window, quick
+    slots and menu bar cover the world, not a full-width band). Open windows
+    (the inventory) are avoided by the caller.
     """
-    if not (16 <= x <= width - 16 and 125 <= y <= height - 135):
+    if not (16 <= x <= width - 16 and 16 <= y <= height - 16):
         return False
-    return not (x >= width - 215 and height - 290 <= y <= height - 200)
+    return not any(
+        left <= x <= right and top <= y <= bottom for left, top, right, bottom in hud_rects(width, height)
+    )
 
 
 def clear_of_players(point, players):

@@ -1,3 +1,4 @@
+import math
 import queue
 import struct
 import unittest
@@ -8,6 +9,7 @@ import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import trickster_helper.hunt.hunter as h
 from trickster_helper.game.actors import MONSTER_VTABLES
 from trickster_helper.hunt.settings import DEFAULTS, validate_settings
+from trickster_helper.navigation.patrol import Patrol, center
 from trickster_helper.navigation.terrain import Terrain
 
 
@@ -743,6 +745,25 @@ class HuntFilterTests(unittest.TestCase):
             self.assertIn("코라퓨퓨", x.stage)
             x.tick(dict(self.STATE), 10 + h.FILTERED_SEARCH_SECONDS + 1)
         self.assertIn("코라퓨퓨", self.stops[0])
+
+    def test_without_monsters_it_patrols_to_unsearched_ground_and_keeps_going(self):
+        x = self.filtered()
+        x.patrol = Patrol(x.e.terrain, x.e.terrain.route(192, (512, 512)))
+        x.mobs = []
+        with patch.object(h, "vitals", return_value=x.health):
+            x.tick(dict(self.STATE), 10)
+        goal = x.patrol.goal
+        self.assertIsNotNone(goal)
+        self.assertGreater(math.dist(center(goal), (512, 512)), 256)  # not where it stands
+        self.assertTrue(self.clicks)
+        # A fight carried the character somewhere else: the search goes on from there.
+        x.patrol.mark((900, 900), 20)
+        x.next_input = 0
+        with patch.object(h, "vitals", return_value=x.health):
+            x.tick(dict(self.STATE, position=(900, 900), camera=(900 - 512, 900 - 384)), 21)
+        self.assertIsNotNone(x.patrol.goal)
+        self.assertGreater(math.dist(center(x.patrol.goal), (900, 900)), 256)
+        self.assertLess(math.dist(center(x.patrol.goal), (900, 900)), 256 + 192 * 1.5)
 
     def test_item_filter_picks_up_only_chosen_items(self):
         x = self.filtered(items=["카오스 드릴"])

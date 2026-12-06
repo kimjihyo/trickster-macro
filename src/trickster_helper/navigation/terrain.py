@@ -7,6 +7,8 @@ from collections import deque
 from trickster_helper.navigation.geometry import line_clear
 from trickster_helper.navigation.portal_escape import exit_waypoint
 
+DIRECTIONS = ((1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1))
+
 
 class Terrain:
     def __init__(self, width, height, cells, position):
@@ -105,6 +107,47 @@ class Terrain:
             ),
         )
         return points[nearest:] + points[:nearest]
+
+    def snap(self, position, radius=2):
+        """The reachable tile under ``position``, else the nearest within ``radius`` tiles."""
+        tile = (position[0] // 16, position[1] // 16)
+        if tile in self.reachable:
+            return tile
+        near = [
+            (tile[0] + dx, tile[1] + dy)
+            for dx in range(-radius, radius + 1)
+            for dy in range(-radius, radius + 1)
+            if (tile[0] + dx, tile[1] + dy) in self.reachable
+        ]
+        return min(near, key=lambda t: math.dist((t[0] * 16 + 8, t[1] * 16 + 8), position), default=None)
+
+    def distances(self, start, limit=None):
+        """Walking steps from ``start`` to every reachable tile (up to ``limit`` steps).
+
+        Same moves as ``neighbors`` (no diagonal corner cutting), written over
+        the raw cells because a whole large map is searched at once.
+        """
+        if start not in self.reachable:
+            return {}
+        width, height, cells = self.width, self.height, self.cells
+        steps = {start: 0}
+        frontier = [start]
+        n = 0
+        while frontier and (limit is None or n < limit):
+            n += 1
+            ahead = []
+            for x, y in frontier:
+                for dx, dy in DIRECTIONS:
+                    nx, ny = x + dx, y + dy
+                    if not (0 <= nx < width and 0 <= ny < height) or cells[ny * width + nx]:
+                        continue
+                    if dx and dy and (cells[y * width + nx] or cells[ny * width + x]):
+                        continue
+                    if (nx, ny) not in steps:
+                        steps[nx, ny] = n
+                        ahead.append((nx, ny))
+            frontier = ahead
+        return steps
 
     def path(self, start, goal):
         if start not in self.reachable or goal not in self.reachable:

@@ -13,6 +13,10 @@ next to its minimap dot, never on it (a click on an NPC opens its dialog).
 
 Only ordinary ground clicks are sent, through the engine's click guard:
 never on an NPC/pet/player, never into a portal other than the next one.
+Clicks stay off the fixed HUD (``travel_point``). At a map edge the camera
+stops, so part of a portal can sit under the chat window: the part that can
+be clicked is preferred, and a portal that stays hidden ends the trip with
+that reason instead of a vague "blocked".
 ``status`` is served as ``GET /jobs/<id>``.
 """
 
@@ -85,6 +89,8 @@ class TravelJob:
         self.terrain = None
         self.portal = None
         self.goals = set()
+        self.failed_goals = set()  # goal tiles where the character got stuck on this map
+        self.hidden = False  # the path continues but every tile ahead is under the HUD
         self.load_since = 0
         self.map_deadline = 0
         self.names_since = 0
@@ -274,6 +280,7 @@ class TravelJob:
         self.map_now = index
         self.terrain = None
         self.path = []
+        self.failed_goals = set()
         self.stuck = 0
         self.load_since = now
         self.map_deadline = now + self.MAP_TIMEOUT
@@ -372,8 +379,12 @@ class TravelJob:
         ]
         return min(near, key=lambda t: math.dist(center(t), position), default=None)
 
-    def plan(self, start):
-        for goal in sorted(self.goals, key=lambda t: math.dist(t, start))[:6]:
+    def plan(self, start, state):
+        """A path to the nearest goal tile, preferring tiles that can be clicked now
+        and skipping tiles where the character already got stuck."""
+        goals = [g for g in self.goals if g not in self.failed_goals] or list(self.goals)
+        order = sorted(goals, key=lambda t: (not self.on_screen(center(t), state), math.dist(t, start)))
+        for goal in order[:6]:
             path = self.terrain.path(start, goal)
             if path:
                 return path
@@ -430,17 +441,41 @@ class TravelJob:
             self.moved = (position, now)
         elif now - since > self.STUCK:
             self.stuck += 1
+            if self.path:
+                # Try another part of the portal (or another spot beside the NPC).
+                end = self.path[-1]
+                self.failed_goals |= {g for g in self.goals if math.dist(g, end) <= 3}
+            self.engine.trace(
+                "travel_job",
+                stage="stuck",
+                camera=state.get("camera"),
+                path_end=center(self.path[-1]) if self.path else None,
+                hidden=self.hidden,
+                stuck=self.stuck,
+            )
             self.path = []
             self.moved = (position, now)
             if self.stuck > self.MAX_STUCK:
-                self.finish("길이 막혀 더 갈 수 없습니다")
+                if self.hidden:
+                    self.finish(
+                        "가야 할 곳이 게임 HUD(채팅창·퀵슬롯 등)에 가려져 클릭할 수 없습니다. "
+                        "캐릭터를 조금 옮기거나 창을 치운 뒤 다시 요청하세요"
+                    )
+                else:
+                    self.finish("길이 막혀 더 갈 수 없습니다")
                 return
         start = self.snap(position)
         if start is None:
             return
         if not self.path or now >= self.path_at:
-            self.path = self.plan(start)
+            self.path = self.plan(start, state)
             self.path_at = now + self.REPLAN
         point = self.waypoint(state, start)
+        # Hidden: the path goes on, but nothing past the character's own spot can be clicked.
+        self.hidden = bool(
+            len(self.path) > 1
+            and not self.on_screen(center(self.path[-1]), state)
+            and (point is None or math.dist(point, position) <= 24)
+        )
         if point is not None and self.latch.should_send(point, position, now):
             self.engine.mouse.click(point, state, travel=True)
