@@ -9,13 +9,14 @@ daemon elevated if it is not running and reconnects to an existing one.
 Endpoints
 - GET  /health            {ok, pid, version}
 - GET  /state             compact status for the client
-- GET  /events            Server-Sent Events: state / message / terrain / hunt
+- GET  /events            Server-Sent Events: state / message / terrain / map / hunt
 - POST /command           {cmd, value}: activity (drill|hunt; toggles), start (drill|hunt;
                           never toggles off), pause, prepare, shutdown
 - POST /items/use         {name, count, tab?}: use an item from the inventory -> 202 {job}
 - POST /items/list        {tab?}: names and quantities of one inventory tab -> 202 {job}
 - GET  /jobs/<id>         progress / result of an inventory request
 - GET  /terrain           map preview (cells base64, route targets)
+- GET  /map               minimap content: NPC dots with names, portals (game/map_info.py)
 - GET  /hunt, PUT /hunt   hunting settings and the skill list
 - GET  /logs?lines=N      recent helper log lines
 - GET  /logs/archive      zip of the log folder
@@ -132,6 +133,8 @@ class Daemon:
         self.defense = load_settings()["drill_defense"]
         self.terrain = None
         self.terrain_version = 0
+        self.map_info = None
+        self.map_version = 0
         self.lock = threading.Lock()
         self.subscribers = []
         self.guard = guard_factory(
@@ -168,6 +171,9 @@ class Daemon:
     def set_connected(self, connected, message):
         changed = connected != self.connected or (message and message != self.message)
         self.connected = connected
+        if not connected:
+            with self.lock:
+                self.map_info = None
         if message:
             self.message = message
         if changed:
@@ -200,6 +206,11 @@ class Daemon:
                 self.terrain_version += 1
                 self.terrain = terrain_payload(terrain, targets, self.terrain_version)
             self.broadcast("terrain", {"version": self.terrain_version})
+        elif kind == "map_info":
+            with self.lock:
+                self.map_version += 1
+                self.map_info = dict(value, version=self.map_version) if value else None
+            self.broadcast("map", {"version": self.map_version})
         elif kind == "hunt_catalog":
             self.broadcast("hunt", {})
 
@@ -294,6 +305,15 @@ class Daemon:
             return 404, {"error": "알 수 없는 작업입니다."}
         return 200, dict(status)
 
+    def current_map(self):
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        with self.lock:
+            info = self.map_info
+        if info is None:
+            return 404, {"error": "맵 정보를 아직 읽지 못했습니다. 맵 이동 중이면 잠시 후 다시 요청하세요."}
+        return 200, info
+
     def hunt(self):
         catalog = list(self.engine.hunter.skill_catalog)
         if not catalog and self.connected and not self.engine.running:
@@ -382,6 +402,8 @@ class Daemon:
                     with daemon.lock:
                         terrain = daemon.terrain
                     return self.send_json(200 if terrain else 404, terrain or {"error": "지도 없음"})
+                if url.path == "/map":
+                    return self.send_json(*daemon.current_map())
                 if url.path == "/hunt":
                     return self.send_json(200, daemon.hunt())
                 if url.path.startswith("/jobs/"):
@@ -434,6 +456,8 @@ class Daemon:
                     self.event("state", daemon.state())
                     if daemon.terrain:
                         self.event("terrain", {"version": daemon.terrain_version})
+                    if daemon.map_info:
+                        self.event("map", {"version": daemon.map_version})
                     while not daemon.closed:
                         try:
                             kind, data = stream.get(timeout=15)

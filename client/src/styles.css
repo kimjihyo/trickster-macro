@@ -451,6 +451,50 @@ button {
   background: #121217;
 }
 
+/* NPC / portal lists under the minimap. */
+.place {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 22px;
+  font-size: 15px;
+  color: var(--text-2);
+}
+.place span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.place span.muted {
+  color: var(--text-3);
+}
+.place small {
+  color: var(--text-4);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.place:last-child {
+  padding-bottom: 16px;
+}
+.dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+.dot.npc {
+  background: var(--red);
+}
+.dot.unknown {
+  background: var(--text-3);
+}
+.dot.portal {
+  border-radius: 2px;
+  background: var(--blue-text);
+}
+
 /* Log list (Toss 거래내역 rows). */
 .log-row {
   display: flex;

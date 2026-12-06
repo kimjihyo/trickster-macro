@@ -18,6 +18,7 @@ class FakeDaemon:
         self.calls = []
         self.states = list(states or [dict(connected=True, running=False, mode="hunt", message="대기")])
         self.jobs = list(jobs or [])
+        self.map = {}
 
     def request(self, method, path, body=None, timeout=5):
         self.calls.append((method, path, body))
@@ -27,6 +28,8 @@ class FakeDaemon:
             return {"job": "j1"}
         if path.startswith("/jobs/"):
             return self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
+        if path == "/map":
+            return self.map
         return {"ok": True}
 
 
@@ -75,7 +78,9 @@ class ProtocolTests(unittest.TestCase):
         self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-03-26")
         self.assertIn("tools", replies[0]["result"]["capabilities"])
         names = [t["name"] for t in replies[1]["result"]["tools"]]
-        self.assertEqual(names, ["status", "start_hunt", "start_drill", "stop", "list_items", "use_item"])
+        self.assertEqual(
+            names, ["status", "map_info", "start_hunt", "start_drill", "stop", "list_items", "use_item"]
+        )
         self.assertEqual(replies[3]["error"]["code"], -32601)
 
     def test_unknown_protocol_version_gets_the_newest_known(self):
@@ -167,6 +172,30 @@ class ToolTests(unittest.TestCase):
         self.assertEqual(result["hunt"], {"kills": 3})
         self.assertNotIn("position", result)
 
+    def test_map_info_lists_npcs_and_portals(self):
+        daemon = FakeDaemon()
+        daemon.map = dict(
+            version=3,
+            map=43,
+            map_name="고스트블루 타운 - 아쿠아리스",
+            npcs=[
+                dict(spot=9, name="돈 주반니", template=1001, position=[631, 1130], source="map"),
+                dict(spot=22, name=None, template=None, position=[1339, 970], source=None),
+            ],
+            portals=[
+                dict(destination=27, destination_name="북부", area=[1, 2, 3, 4], position=[2, 3]),
+            ],
+        )
+        result, error = call(server(daemon), "map_info")
+        self.assertFalse(error)
+        self.assertEqual(daemon.calls, [("GET", "/map", None)])
+        self.assertEqual(result["map_name"], "고스트블루 타운 - 아쿠아리스")
+        self.assertEqual(
+            result["npcs"],
+            [dict(name="돈 주반니", position=[631, 1130]), dict(name=None, position=[1339, 970])],
+        )
+        self.assertEqual(result["portals"], [dict(destination="북부", map=27, position=[2, 3])])
+
     def test_unknown_tool_and_bad_arguments_are_errors(self):
         srv = server(FakeDaemon())
         self.assertTrue(call(srv, "click", {"x": 1})[1])
@@ -204,6 +233,27 @@ class AgainstTheRealDaemonTests(unittest.TestCase):
         result, error = call(srv, "use_item", {"name": "500 겔더 쿠폰", "count": 2})
         self.assertFalse(error)
         self.assertEqual((result["state"], result["used"]), ("done", 2))
+
+    def test_map_info_round_trip(self):
+        self.d.connected = True
+        self.d.handle_event(
+            "map_info",
+            dict(
+                map=43,
+                map_name="아쿠아리스",
+                npcs=[dict(spot=7, name="라비다", position=(142, 715))],
+                portals=[],
+            ),
+        )
+        result, error = call(m.Server(self.client), "map_info")
+        self.assertFalse(error)
+        self.assertEqual(result["npcs"], [dict(name="라비다", position=[142, 715])])
+
+    def test_map_info_before_the_map_is_read_says_so(self):
+        self.d.connected = True
+        text, error = call(m.Server(self.client), "map_info")
+        self.assertTrue(error)
+        self.assertIn("맵 정보", text)
 
     def test_errors_from_the_daemon_reach_the_caller(self):
         text, error = call(m.Server(self.client), "use_item", {"name": "500 겔더 쿠폰"})

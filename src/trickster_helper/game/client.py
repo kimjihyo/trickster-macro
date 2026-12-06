@@ -3,7 +3,7 @@
 import math
 import struct
 
-from trickster_helper.game import names
+from trickster_helper.game import map_info, names
 from trickster_helper.game.actors import checked_bounds, ghost_selectable, scan_actor_table
 from trickster_helper.game.inventory import read_inventory
 from trickster_helper.game.player import decode_player_phase
@@ -61,6 +61,12 @@ class Game(ProcessReader):
 
     def map_name(self, index):
         return names.map_name(self, index)
+
+    def character_names(self):
+        return map_info.character_names(self)
+
+    def map_info(self, state, character_names, previous=None):
+        return map_info.read(self, state, character_names, previous)
 
     def other_actors(self, state):
         """Placed actors that must never be clicked: players, pets, NPCs, shops.

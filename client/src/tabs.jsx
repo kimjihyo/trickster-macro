@@ -176,8 +176,8 @@ function FilterCard({ title, all, only, placeholder, onChange }) {
   );
 }
 
-// Map preview: walkable tiles, drill route, character and hunt route.
-export function MapTab({ view, terrain }) {
+// Map preview: walkable tiles, drill route, portals, NPCs, character and hunt route.
+export function MapTab({ view, terrain, info }) {
   const canvasRef = useRef(null);
   const baseRef = useRef(null);
 
@@ -223,6 +223,24 @@ export function MapTab({ view, terrain }) {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(base, ox, oy, base.width * scale, base.height * scale);
     const at = ([x, y]) => [ox + (x / 16) * scale, oy + (y / 16) * scale];
+    for (const portal of info?.portals ?? []) {
+      const [l, t] = at(portal.area.slice(0, 2));
+      const [r, b] = at(portal.area.slice(2, 4));
+      const w = Math.max(r - l, 4 * ratio);
+      const h = Math.max(b - t, 4 * ratio);
+      ctx.fillStyle = "rgba(76, 154, 255, 0.35)";
+      ctx.strokeStyle = "#4c9aff";
+      ctx.lineWidth = 1.5 * ratio;
+      ctx.fillRect(l, t, w, h);
+      ctx.strokeRect(l, t, w, h);
+    }
+    for (const npc of info?.npcs ?? []) {
+      const [nx, ny] = at(npc.position);
+      ctx.fillStyle = npc.name ? "#f04452" : "#7e7e87";
+      ctx.beginPath();
+      ctx.arc(nx, ny, 3.5 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
     const route = view?.mode === "hunt" ? view?.hunt?.route ?? [] : [];
     if (view?.position && route.length) {
       ctx.strokeStyle = "#f0679e";
@@ -245,7 +263,7 @@ export function MapTab({ view, terrain }) {
       ctx.arc(px, py, 4 * ratio, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [terrain, view?.position, view?.hunt?.route, view?.mode]);
+  }, [terrain, info, view?.position, view?.hunt?.route, view?.mode]);
 
   return (
     <>
@@ -254,6 +272,35 @@ export function MapTab({ view, terrain }) {
         <canvas ref={canvasRef} style={terrain ? undefined : { display: "none" }} />
         {!terrain && <div className="empty">아직 읽은 지도가 없어요</div>}
       </div>
+      {info && (
+        <Card title={`NPC ${info.npcs.length}`}>
+          {info.npcs.length === 0 && <div className="empty">이 맵에는 NPC가 없어요</div>}
+          {info.npcs.map((npc) => (
+            <div className="place" key={npc.spot}>
+              <i className={npc.name ? "dot npc" : "dot unknown"} aria-hidden="true" />
+              <span className={npc.name ? "" : "muted"}>{npc.name ?? "이름 모름"}</span>
+              <small>
+                {npc.position[0]}, {npc.position[1]}
+              </small>
+            </div>
+          ))}
+        </Card>
+      )}
+      {info && info.portals.length > 0 && (
+        <Card title={`포탈 ${info.portals.length}`}>
+          {info.portals.map((portal) => (
+            <div className="place" key={portal.area.join(",")}>
+              <i className="dot portal" aria-hidden="true" />
+              <span className={portal.destination_name ? "" : "muted"}>
+                {portal.destination_name ?? "목적지 모름"}
+              </span>
+              <small>
+                {portal.position[0]}, {portal.position[1]}
+              </small>
+            </div>
+          ))}
+        </Card>
+      )}
     </>
   );
 }

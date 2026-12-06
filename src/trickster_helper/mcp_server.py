@@ -85,6 +85,11 @@ TOOLS = [
         "트릭스터 도우미 상태: 게임 연결, 자동사냥/자동드릴 실행 여부, 맵, HP/MP, 진행 중인 인벤토리 작업.",
     ),
     tool(
+        "map_info",
+        "지금 맵의 미니맵 내용: NPC 이름과 좌표, 포탈과 목적지 맵. 좌표는 게임 맵 픽셀(캐릭터 위치와 같은 단위)입니다. "
+        "이름이 null인 NPC는 맵 파일에 없고 아직 화면에 나온 적이 없는 NPC입니다.",
+    ),
+    tool(
         "start_hunt",
         "자동사냥을 시작합니다(앱에 저장된 사냥 설정과 필터 사용). 이미 사냥 중이면 그대로 둡니다. "
         "게임 창이 앞으로 나옵니다.",
@@ -138,6 +143,22 @@ class Server:
             for k, v in dict(state, hunt=hunt).items()
             if k
             in ("connected", "running", "mode", "message", "map_name", "health", "drill", "hunt", "pickups")
+        }
+
+    def tool_map_info(self):
+        info = self.daemon.request("GET", "/map")
+        return {
+            "map": info.get("map"),
+            "map_name": info.get("map_name"),
+            "npcs": [dict(name=n.get("name"), position=n.get("position")) for n in info.get("npcs", [])],
+            "portals": [
+                dict(
+                    destination=p.get("destination_name"),
+                    map=p.get("destination"),
+                    position=p.get("position"),
+                )
+                for p in info.get("portals", [])
+            ],
         }
 
     def start(self, mode):
@@ -203,7 +224,7 @@ class Server:
                 "capabilities": {"tools": {"listChanged": False}},
                 "serverInfo": {"name": "trickster-helper", "version": __version__},
                 "instructions": (
-                    "트릭스터 온라인 도우미. 자동사냥/자동드릴 시작·정지, 상태 확인, 인벤토리 아이템 사용. "
+                    "트릭스터 온라인 도우미. 자동사냥/자동드릴 시작·정지, 상태 확인, 지금 맵의 NPC·포탈, 인벤토리 아이템 사용. "
                     "아이템 이름이 확실하지 않으면 list_items로 먼저 확인하세요."
                 ),
             }

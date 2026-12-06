@@ -82,6 +82,33 @@ class ProcessReaderTests(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.open(Game, memory)
 
+    def test_private_regions_list_readable_committed_private_memory(self):
+        memory = full_state_memory()
+        verified_build(memory)
+        game = self.open(Game, memory)
+        layout = [
+            (0x0, 0x10000, 0x10000, 0, 0x01),  # free
+            (0x10000, 0x20000, 0x1000, 0x20000, 0x04),  # committed private, read/write
+            (0x30000, 0x1000, 0x1000, 0x20000, 0x104),  # guard page
+            (0x31000, 0x1000, 0x1000, 0x20000, 0x01),  # no access
+            (0x32000, 0x3CE000, 0x10000, 0, 0x01),  # free
+            (0x400000, 0x1959000, 0x1000, 0x1000000, 0x02),  # the image
+            (0x1D59000, 0x2A7000, 0x2000, 0x20000, 0x04),  # reserved, not committed
+            (0x2000000, 0x8000, 0x1000, 0x20000, 0x40),  # committed private, executable
+        ]
+
+        def query(handle, address, region, size):
+            for base, length, state, kind, protect in layout:
+                if base <= address < base + length:
+                    target = region._obj
+                    target.BaseAddress, target.RegionSize = base, length
+                    target.State, target.Type, target.Protect = state, kind, protect
+                    return size
+            return 0
+
+        with patch.object(process.k, "VirtualQueryEx", query, create=True):
+            self.assertEqual(list(game.private_regions()), [(0x10000, 0x20000), (0x2000000, 0x8000)])
+
     def test_detector_reader_keeps_the_base_reader_api(self):
         memory = full_state_memory()
         verified_build(memory)

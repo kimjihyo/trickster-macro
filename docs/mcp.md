@@ -18,6 +18,7 @@ Electron 앱 ──────────────────────�
 | 도구 | 데몬 API | 동작 |
 |---|---|---|
 | `status` | `GET /state` | 연결, 실행 여부·모드, 맵, HP/MP, 드릴/사냥 통계 |
+| `map_info` | `GET /map` | 지금 맵의 NPC 이름·좌표와 포탈 목적지·좌표. 좌표는 캐릭터 위치와 같은 맵 픽셀입니다 |
 | `start_hunt` / `start_drill` | `POST /command {cmd:"start"}` | 시작합니다. 이미 같은 모드면 그대로 둡니다(`activity`와 달리 토글하지 않음). 실행될 때까지 최대 4초 기다립니다 |
 | `stop` | `POST /command {cmd:"pause"}` | 일시정지 |
 | `list_items(tab)` | `POST /items/list` → `GET /jobs/<id>` | 탭의 아이템 이름과 수량(사용 탭은 묶음 수량) |
@@ -50,4 +51,9 @@ Claude Code에서는 `--scope user`로 등록해야 모든 폴더에서 쓸 수 
 - Claude Code나 Codex 세션이 열려 있는 동안에는 exe가 실행 중이라 파일이 잠겨 있습니다. 그래서 앱은 업데이트를 설치하기 직전에 데몬을 끄고, 실행 중인 `TricksterMCP.exe`도 강제로 끕니다(`main.cjs` `stopMcpServers`). MCP 서버는 상태가 없어 꺼도 잃는 것이 없습니다.
 - 업데이트 뒤에는 Claude Code의 `/mcp`로 다시 연결하거나, Codex 세션을 다시 시작하세요.
 
-테스트: `tests/test_mcp_server.py`(프로토콜, 도구, 실제 데몬 HTTP 왕복), `tests/test_inventory_job.py`.
+## 맵 정보 (`game/map_info.py`)
+- 엔진이 루프마다 맵이 바뀌었는지 보고, 바뀌면 바로, 아니면 2초마다 다시 읽습니다. 내용이 바뀔 때만 `map_info` 이벤트를 보내고, 데몬이 이를 `GET /map`으로 내줍니다.
+- NPC 이름은 두 곳에서 옵니다. 맵의 사인 파일 목록(`source: "map"`)과, 화면에 나온 NPC 객체(`source: "seen"`)입니다. 둘 다 없으면 `name`이 null입니다.
+- 템플릿 → 이름 목록은 힙을 훑어야 해서(약 4초) 게임마다 한 번 백그라운드에서 읽습니다. 그동안은 이름 없이 나옵니다. 메모리 구조는 [game-memory](game-memory.md#미니맵-2026-12-06-조사)에 있습니다.
+
+테스트: `tests/test_mcp_server.py`(프로토콜, 도구, 실제 데몬 HTTP 왕복), `tests/test_inventory_job.py`, `tests/test_map_info.py`.

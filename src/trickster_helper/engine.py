@@ -10,6 +10,7 @@ import math
 import os
 import queue
 import struct
+import threading
 import time
 import traceback
 from collections import deque
@@ -52,6 +53,9 @@ from trickster_helper.win32.api import u
 from trickster_helper.win32.focus import bring_to_front
 from trickster_helper.win32.input import Mouse
 from trickster_helper.win32.process import find_game
+
+MAP_INFO_INTERVAL = 2.0  # s between re-reads of the minimap content (NPCs come and go)
+NAMES_RETRY = 30.0  # s before trying the character name list again after a failure
 
 
 class Engine:
@@ -106,6 +110,13 @@ class Engine:
         self.players_at = 0
         self.blockers = []
         self.map_retry_at = 0
+        self.map_info = None  # minimap content of the current map (game/map_info.py)
+        self.map_info_key = None
+        self.map_info_at = 0
+        self.character_names = None  # template -> name, scanned once per game process
+        self.names_retry_at = 0
+        self.names_thread = None
+        self.names_generation = 0
         self.session = time.time_ns()
         self.empty_requests = 0
         self.late_check_at = 0
@@ -1144,6 +1155,71 @@ class Engine:
             "맵 변경 감지 · 지도 미리보기 갱신 (%s)", self.map_name(state["map_index"]) or "맵 이름 확인 중"
         )
 
+    def refresh_map_info(self, state, now):
+        """Re-read the minimap content: at once after a map change, else every few seconds.
+
+        Only changes are sent (``map_info`` event). A failed read on a new map
+        clears the old map's content and is retried a second later.
+        """
+        reader = getattr(self.game, "map_info", None)
+        if reader is None or not state or "map_index" not in state:
+            return
+        key = (state.get("world"), state["map_index"])
+        same_map = key == self.map_info_key
+        if same_map and now < self.map_info_at:
+            return
+        self.load_character_names(now)
+        previous = self.map_info if same_map else None
+        self.map_info_key = key
+        try:
+            info = reader(state, self.character_names or {}, previous)
+        except (OSError, ValueError, RuntimeError, struct.error) as exc:
+            self.map_info_at = now + 1
+            if not same_map and self.map_info is not None:
+                self.map_info = None
+                self.events.put(("map_info", None))
+            log.debug("미니맵 정보 읽기 재시도 (%s)", exc)
+            return
+        self.map_info_at = now + MAP_INFO_INTERVAL
+        if info != self.map_info:
+            self.map_info = info
+            self.events.put(("map_info", info))
+
+    def load_character_names(self, now):
+        """Scan for the template -> name list on a background thread (takes seconds).
+
+        Until it is done, dots from the map file have no names. When it is
+        done the map is read again at once. A scan that finishes after the game
+        was reconnected (``reset_map_info``) is dropped.
+        """
+        busy = self.names_thread is not None and self.names_thread.is_alive()
+        if self.character_names is not None or busy or now < self.names_retry_at:
+            return
+        scan = self.game.character_names
+        generation = self.names_generation
+
+        def work():
+            try:
+                names = scan()
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                self.names_retry_at = time.monotonic() + NAMES_RETRY
+                log.warning("캐릭터 이름 목록 읽기 실패: %s", exc)
+                return
+            if generation == self.names_generation:
+                self.character_names = names
+                self.map_info_at = 0
+                log.info("캐릭터 이름 %d개 읽음", len(names))
+
+        self.names_thread = threading.Thread(target=work, name="character-names", daemon=True)
+        self.names_thread.start()
+
+    def reset_map_info(self):
+        """A new game process: names and map content are read again."""
+        self.names_generation += 1
+        self.character_names = None
+        self.names_retry_at = 0
+        self.map_info_key = None
+
     def terrain_fits(self, state):
         """False when the player stands outside the loaded grid (stale map)."""
         width = getattr(self.terrain, "width", None)
@@ -1168,6 +1244,7 @@ class Engine:
         self.hwnd = hwnd
         self.attach_mouse(hwnd)
         self.world = None
+        self.reset_map_info()
         return True
 
     def map_name(self, index):
@@ -1241,6 +1318,7 @@ class Engine:
         try:
             self.hwnd, pid = find_game()
             self.game = Game(pid)
+            self.reset_map_info()
             self.attach_mouse(self.hwnd)
             log.info("게임 연결: pid=%s hwnd=%s", pid, self.hwnd)
             try:
@@ -1272,6 +1350,7 @@ class Engine:
                     else:
                         self.last_state = state
                         self.follow_map(state, time.monotonic())
+                    self.refresh_map_info(state, time.monotonic())
                 except (OSError, ValueError, RuntimeError, struct.error) as exc:
                     self.wait_or_pause("게임 상태 또는 입력 재시도 대기 · " + str(exc))
                     state = self.last_state
