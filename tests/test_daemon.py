@@ -159,6 +159,23 @@ class DaemonApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((body["width"], body["height"], body["targets"]), (2, 2, [[0, 0], [1, 1]]))
 
+    def test_hunt_filters_are_saved(self):
+        with (
+            patch.object(d, "load_settings", return_value=d.load_settings()),
+            patch.object(d, "save_settings", side_effect=lambda s: s) as save,
+        ):
+            self.request("PUT", "/hunt", {"monster_filter": [" 코라퓨퓨 "], "item_filter": ["카오스 드릴"]})
+            saved = save.call_args[0][0]
+            self.assertEqual(saved["monster_filter"], [" 코라퓨퓨 "])  # cleaned by validate_settings
+            self.assertEqual(saved["item_filter"], ["카오스 드릴"])
+            self.request("PUT", "/hunt", {"monster_filter": None, "item_filter": None})
+            saved = save.call_args[0][0]
+            self.assertIsNone(saved["monster_filter"])
+            self.assertIsNone(saved["item_filter"])
+            body = self.request("GET", "/hunt")[1]
+        self.assertIn("monster_filter", body["settings"])
+        self.assertIn("item_filter", body["settings"])
+
     def test_shutdown_closes_guard_and_engine(self):
         self.assertEqual(self.request("POST", "/command", {"cmd": "shutdown"})[0], 200)
         for _ in range(50):

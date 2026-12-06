@@ -264,13 +264,17 @@ class Daemon:
             self.engine.commands.put(("hunt_refresh", None))
         settings = load_settings()
         return {
-            "settings": {k: settings[k] for k in ("basic_attack", "hp_percent", "mp_percent")},
+            "settings": {
+                k: settings[k]
+                for k in ("basic_attack", "hp_percent", "mp_percent", "monster_filter", "item_filter")
+            },
             "skills": skill_rows(catalog, settings),
         }
 
     def save_hunt(self, body):
         settings = load_settings()
-        for key in ("basic_attack", "hp_percent", "mp_percent"):
+        # Filters: names typed by the user, or None for everything.
+        for key in ("basic_attack", "hp_percent", "mp_percent", "monster_filter", "item_filter"):
             if key in body:
                 settings[key] = body[key]
         for item in body.get("skills", []):

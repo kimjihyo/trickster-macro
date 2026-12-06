@@ -663,6 +663,190 @@ class MovingInputTests(unittest.TestCase):
         self.assertFalse(buttons)
 
 
+class HuntFilterTests(unittest.TestCase):
+    """Monster and item filters for auto hunt: names typed by the user, all maps."""
+
+    make = HuntTests.make
+    combat = HuntTests.combat
+
+    def filtered(self, monsters=None, items=None):
+        x = self.make()
+        x.settings = validate_settings(dict(DEFAULTS, monster_filter=monsters, item_filter=items))
+        x.health = dict(hp=1000, mp=200, max_hp=1000, max_mp=200)
+        x.next_bar = x.next_players = x.next_scan = 10**9  # no hotbar/player/monster rescans
+        return x
+
+    @staticmethod
+    def mob(ident, name, x):
+        return dict(actor=ident, id=ident, name=name, hp=100, max_hp=100, phase=0, position=(x, 512))
+
+    STATE = {
+        "drill_mode": False,
+        "position": (512, 512),
+        "actor_phase": 0,
+        "phase": 0,
+        "map_index": 31,
+        "camera": (0, 128),
+        "render": (1024, 768),
+    }
+
+    def test_settings_keep_clean_filters(self):
+        s = validate_settings(
+            dict(DEFAULTS, monster_filter=[" 메로우 ", "메로우", "", 5], item_filter=["카오스 드릴", ""])
+        )
+        self.assertEqual(s["monster_filter"], ["메로우"])
+        self.assertEqual(s["item_filter"], ["카오스 드릴"])
+        self.assertIsNone(validate_settings(DEFAULTS)["monster_filter"])  # off: hunt everything
+        self.assertIsNone(validate_settings(DEFAULTS)["item_filter"])  # off: pick up everything
+        # an older per-map form is not a list of names: treated as off
+        self.assertIsNone(
+            validate_settings(dict(DEFAULTS, monster_filter={"31": ["메로우"]}))["monster_filter"]
+        )
+
+    def test_only_chosen_monsters_become_targets(self):
+        x = self.filtered(["코라퓨퓨"])
+        x.mobs = [self.mob(1, "메로우", 540), self.mob(2, "코라퓨퓨", 800)]
+        with patch.object(h, "vitals", return_value=x.health):
+            x.tick(dict(self.STATE), 10)
+        self.assertEqual(x.target["id"], 2)
+
+    def test_exact_names_only_and_drill_defense_hunts_everything(self):
+        x = self.filtered(["코라퓨퓨"])
+        mobs = [self.mob(1, "메로우", 540), self.mob(2, "코라퓨퓨", 800), self.mob(3, "코라퓨퓨 령", 900)]
+        self.assertEqual([m["id"] for m in x.huntable(mobs, self.STATE)], [2])
+        x.defense_radius = 200  # drill defense fights whatever comes close
+        self.assertEqual(len(x.huntable(mobs, self.STATE)), 3)
+
+    def test_nearby_unchosen_monster_does_not_take_over(self):
+        x, state, _ = self.combat()
+        x.settings = validate_settings(dict(DEFAULTS, monster_filter=["코라퓨퓨"]))
+        x.target.update(name="코라퓨퓨", position=(900, 512))
+        x.mobs = [x.target.copy(), dict(x.target, actor=3, id=4, name="메로우", position=(560, 512))]
+        x.prefer_local_target(state, 10)
+        self.assertEqual(x.target["id"], 2)
+
+    def test_empty_monster_choice_pauses_and_says_why(self):
+        x = self.filtered([])
+        x.mobs = [self.mob(1, "메로우", 540)]
+        with patch.object(h, "vitals", return_value=x.health):
+            x.tick(dict(self.STATE), 10)
+        self.assertIsNone(x.target)
+        self.assertIn("잡을 몬스터", self.stops[0])
+
+    def test_search_for_chosen_monsters_lasts_longer(self):
+        x = self.filtered(["코라퓨퓨"])
+        x.mobs = [self.mob(1, "메로우", 540)]
+        with patch.object(h, "vitals", return_value=x.health):
+            x.tick(dict(self.STATE), 10)
+            x.tick(dict(self.STATE), 100)  # past the usual 60 s
+            self.assertFalse(self.stops)
+            self.assertIn("코라퓨퓨", x.stage)
+            x.tick(dict(self.STATE), 10 + h.FILTERED_SEARCH_SECONDS + 1)
+        self.assertIn("코라퓨퓨", self.stops[0])
+
+    def test_item_filter_picks_up_only_chosen_items(self):
+        x = self.filtered(items=["카오스 드릴"])
+        ground = [
+            dict(actor=7, id=7, name="증정 핑크포션", position=(520, 512)),
+            dict(actor=8, id=8, name="카오스 드릴", position=(560, 512)),
+        ]
+        self.assertEqual([i["id"] for i in x.wanted_items(ground)], [8])
+        x.settings = validate_settings(DEFAULTS)
+        self.assertEqual(len(x.wanted_items(ground)), 2)
+        x.settings = validate_settings(dict(DEFAULTS, item_filter=[]))
+        self.assertEqual(x.wanted_items(ground), [])  # filter on, nothing chosen: pick up nothing
+
+
+class HuntPaceTests(unittest.TestCase):
+    """Idle time found in the 2026-12-06 hunt logs (map 31, ~25 min)."""
+
+    make = HuntTests.make
+    combat = HuntTests.combat
+
+    STATE = {
+        "drill_mode": False,
+        "position": (512, 512),
+        "actor_phase": 0,
+        "phase": 0,
+        "map_index": 31,
+        "camera": (0, 128),
+        "render": (1024, 768),
+    }
+
+    def test_approach_starts_from_nearest_walkable_tile(self):
+        # The character stood on a tile the collision grid calls solid
+        # (2008,1080); terrain.path() from it is empty, so every target failed
+        # in turn without a single step.
+        x = self.make()
+        cells = bytearray(64 * 64)
+        cells[32 * 64 + 32] = 1  # the character's own tile
+        x.e.terrain = Terrain(64, 64, bytes(cells), (520, 520))
+        x.planner = h.HuntPlanner(x.e.terrain)
+        x.mobs = []
+        x.players = []
+        self.assertTrue(x.approach((800, 512), dict(self.STATE), 10))
+        self.assertTrue(self.clicks)
+
+    def test_monster_fighting_over_the_drops_is_fought_first(self):
+        # A monster stood on the last drop; the character swung at it
+        # (actor_phase 5/23) while the macro waited "until the attack ends"
+        # for 15 s and then skipped the drop.
+        x = self.make()
+        item = dict(actor=7, id=7, name="겔더", position=(520, 576), bounds=(-10, -10, 10, 6))
+        x.ground = [item]
+        x.last_ground_scan = 10**9
+        x.tracker.add((520, 576), set(), 9.5)
+        x.mobs = [dict(actor=3, id=4, name="코라퓨퓨", hp=100, max_hp=100, phase=0, position=(520, 592))]
+        busy = dict(self.STATE, actor_phase=23)
+        self.assertTrue(x.collect(busy, 10))  # a short swing: wait for it
+        self.assertFalse(x.collect(busy, 10 + h.LOOT_BUSY_FIGHT + 0.1))  # fight instead
+        self.assertIn("교전", x.stage)
+        self.assertIsNotNone(x.collector)  # the drop is still collected afterwards
+        # fighting does not count against the 15 s loot stall
+        self.assertFalse(x.loot_stalled(x.stall_keys, 10 + h.LOOT_STALL_SECONDS))
+
+    def test_area_where_approach_failed_is_avoided_for_a_while(self):
+        # Monsters past an edge the grid calls walkable (x 3800-3960 while the
+        # character stopped at 3656) were picked one after another.
+        x = self.make()
+        x.target = dict(actor=1, id=2, hp=100, max_hp=100, phase=0, position=(900, 512))
+        x.approach_fail_since = 10 - h.APPROACH_GRACE - 0.1
+        x.approach_failed(10, "안전한 접근 경로 없음")
+        self.assertIsNone(x.target)
+        beyond = dict(actor=5, id=6, hp=100, max_hp=100, phase=0, position=(930, 540))
+        reachable = dict(actor=8, id=9, hp=100, max_hp=100, phase=0, position=(512, 700))
+        self.assertEqual([m["id"] for m in x.approachable([beyond, reachable], 11)], [9])
+        self.assertEqual(len(x.approachable([beyond, reachable], 10 + h.AVOID_SECONDS + 1)), 2)
+
+    def test_approach_grace_is_short(self):
+        self.assertLessEqual(h.APPROACH_GRACE, 0.8)
+
+
+class LootReachTests(unittest.TestCase):
+    def test_drop_just_past_the_walkable_edge_is_picked_from_the_edge(self):
+        # Live: a drop at (3688,2984) with the character stopped at the edge
+        # (3656,3000), 36 px away. The approach side-stepped twice and gave
+        # up; Z from the edge reaches about two tiles.
+        from trickster_helper.loot import LootApproach
+
+        cells = bytearray(128 * 128)
+        for y in range(128):
+            for x in range(61, 128):
+                cells[y * 128 + x] = 1  # nothing walkable past x = 976
+        terrain = Terrain(128, 128, bytes(cells), (968, 520))
+        state = dict(
+            position=(968, 520), camera=(500, 200), render=(1024, 768), drill_mode=False, actor_phase=0
+        )
+        item = dict(actor=1, id=1, position=(1000, 504), bounds=(-10, -17, 11, 4))
+        self.assertEqual(
+            LootApproach(10).step(10, state, item, terrain, [], close=True, drops=[item])[0], "ready"
+        )
+        far = dict(item, position=(1060, 504))  # out of Z reach: not "ready"
+        self.assertNotEqual(
+            LootApproach(10).step(10, state, far, terrain, [], close=True, drops=[far])[0], "ready"
+        )
+
+
 class TargetRetentionTests(unittest.TestCase):
     make = HuntTests.make
     combat = HuntTests.combat
@@ -1120,7 +1304,7 @@ class GroundItemVisibilityTests(unittest.TestCase):
             5000: bytes(raw),
             9000 + 0x33DC: bytes([0]),
         }
-        pointers = {4008: 5000, 5000: 0xA30000 + 0x9DDC9C, 5000 + 0x220: 6000}
+        pointers = {4008: 5000, 5000: 0xA30000 + 0x9DDC9C, 5000 + 0x220: 6000, 6000 + 0x24: 0}
         fake = SimpleNamespace(base=0xA30000, read=lambda a, n: memory[a][:n], pointer=lambda a: pointers[a])
         state = dict(root=1000, actor=9000, position=(500, 500))
         self.assertEqual(Game.ground_items(fake, state), [])

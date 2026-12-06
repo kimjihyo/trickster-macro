@@ -78,6 +78,8 @@ def monsters(game, state):
                     template=struct.unpack_from("<H", raw, 0x1C0)[0],
                     ghost=ghost,
                     targetable=not ghost or bool(ghost_enabled),
+                    # Live 2026-12-06: CP949 name at +0x3C, e.g. "코라퓨퓨", "코라퓨퓨 령".
+                    name=raw[0x3C:0x64].split(bytes(1), 1)[0].decode("cp949", "replace").strip(),
                 )
             )
 

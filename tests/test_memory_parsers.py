@@ -99,6 +99,9 @@ def raw_actor(size, **fields):
             struct.pack_into("<4h", raw, 0x84, *value)
         elif key == "ghost":
             raw[0x180] = value
+        elif key == "name":
+            text = value.encode("cp949")[:0x27]
+            raw[0x3C : 0x3C + len(text)] = text
         elif key == "hidden":
             raw[0x184] = value
         else:
@@ -180,6 +183,17 @@ class ActorTableTests(unittest.TestCase):
         )
         self.assertEqual({i["actor"] for i in result}, {0x310000, 0x320000})
 
+    def test_ground_items_carry_the_item_name(self):
+        # Live 2026-12-06: dropped item actor +0x220 -> item, +0x24 -> template, +0x14 -> name.
+        m = FakeMemory()
+        state = self.ground(m)
+        m.u32(0x900000 + 11 + 0x24, 0x910000)
+        m.u32(0x910000, 2007)
+        m.u32(0x910000 + 0x14, 0x920000)
+        m.put(0x920000, "증정 핑크포션".encode("cp949") + bytes(0x80))
+        names = {i["id"]: i["name"] for i in make_game(m).ground_items(state, radius=64)}
+        self.assertEqual(names, {11: "증정 핑크포션", 12: ""})
+
     def test_ground_items_unbounded_radius_and_visible_ghosts(self):
         m = FakeMemory()
         state = self.ground(m, ghost_visible=1)
@@ -204,6 +218,7 @@ class ActorTableTests(unittest.TestCase):
                 max_hp=80,
                 template=77,
                 bounds=(-10, -40, 10, 5),
+                name="코라퓨퓨 령",
             ),
             0x320000: dict(
                 vtable=vt2, phase=2, ident=2, kind=3, owner=self.ROOT, x=-1, y=-1, hp=0, max_hp=80
@@ -242,8 +257,10 @@ class ActorTableTests(unittest.TestCase):
                 template=77,
                 ghost=False,
                 targetable=True,
+                name="코라퓨퓨 령",
             ),
         )
+        self.assertEqual(result[2]["name"], "")
         self.assertEqual(result[2]["bounds"], (-24, -64, 24, 8))
         self.assertFalse(result[6]["targetable"])
         self.assertFalse(hunt.living(result[6]))

@@ -50,8 +50,17 @@ LOOT_STALL_SECONDS = 15
 MOVE_CLEARANCE = 12
 # Approach failures are often momentary (a monster or pet crossing the only
 # waypoint). Retry briefly, and only then skip the target for a short time.
-APPROACH_GRACE = 1.5
+APPROACH_GRACE = 0.8  # a covered waypoint clears quickly; longer is idle time
+# After an approach fails, monsters near that spot are left alone this long:
+# the collision grid can call ground walkable that the client does not let the
+# character enter (live: map edges), and the next pick was usually right there.
+AVOID_SECONDS = 45
+AVOID_RADIUS = 96
+# The character swinging (actor_phase not 0/1/2) this long while collecting
+# means a monster is fighting over the drops: fight it, then collect.
+LOOT_BUSY_FIGHT = 0.8
 APPROACH_SKIP_SECONDS = 8
+FILTERED_SEARCH_SECONDS = 300  # patrol this long for chosen monsters before pausing
 # Retarget to a monster this close (path px) while walking to a farther one.
 LOCAL_SWITCH_COST = 200
 
@@ -85,6 +94,8 @@ class Hunter:
         self.zero_hp_since = None
         self.zero_hp_potion_tried = False
         self.blacklist = {}
+        self.avoid = []  # (point, until) where an approach failed
+        self.loot_busy_since = None
         self.no_damage_targets = 0
         self.trial_deadline = 0
         self.mode_retries = 0
@@ -206,7 +217,7 @@ class Hunter:
         self.mobs = monsters(self.e.game, state)
         self.planner.choose(
             state["position"],
-            self.mobs,
+            self.huntable(self.mobs, state),
             {},
             time.monotonic(),
             self.settings["max_monster_hp"],
@@ -226,6 +237,23 @@ class Hunter:
             + ", ".join(names)
             + " / 사냥 설정에서 변경할 수 있습니다."
         )
+
+    def monster_choice(self, state):
+        """Monster names to hunt, or None for every monster.
+
+        Drill defense ignores the filter: it fights whatever comes close.
+        """
+        if self.defense_radius:
+            return None
+        return self.settings.get("monster_filter")
+
+    def huntable(self, mobs, state):
+        only = self.monster_choice(state)
+        return list(mobs) if only is None else [m for m in mobs if m.get("name") in only]
+
+    def wanted_items(self, items):
+        only = self.settings.get("item_filter")
+        return list(items) if only is None else [i for i in items if i.get("name") in only]
 
     def reset(self):
         self.loot_sites.clear()
@@ -329,7 +357,9 @@ class Hunter:
         goal = self.planner.stand(point)
         if goal is None:
             return False
-        start = (px // 16, py // 16)
+        # The grid can call the character's own tile solid; plan from the
+        # nearest walkable one or no path exists at all.
+        start = self.planner.snap((px, py)) or (px // 16, py // 16)
         if self.path_goal != goal or now >= self.path_refresh or not self.current_path:
             self.current_path = e.terrain.path(start, goal)
             self.path_goal = goal
@@ -442,7 +472,17 @@ class Hunter:
             return
         if self.damage_observed:
             log.info("공격 중이던 대상에 접근할 수 없어 다른 대상으로 넘어갑니다.")
+        self.avoid_area(now)
         self.abandon(now, reason, APPROACH_SKIP_SECONDS)
+
+    def avoid_area(self, now):
+        if self.target:
+            self.avoid.append((tuple(self.target["position"]), now + AVOID_SECONDS))
+
+    def approachable(self, mobs, now):
+        """Monsters away from spots where an approach recently failed."""
+        self.avoid = [(p, until) for p, until in self.avoid if until > now]
+        return [m for m in mobs if all(math.dist(m["position"], p) > AVOID_RADIUS for p, _ in self.avoid)]
 
     def track_kill_site(self, point, before, now, origin):
         self.tracker.add(point, before, now)
@@ -605,7 +645,8 @@ class Hunter:
         return now - self.stall_since >= LOOT_STALL_SECONDS
 
     def collect(self, state, now):
-        items = self.tracker.eligible(self.ground_items(state, now), now)
+        # Unchosen items stay obstacles for clicks but are never collected.
+        items = self.tracker.eligible(self.wanted_items(self.ground_items(state, now)), now)
         keys = {identity(i) for i in items}
         unverified = (
             (self.loot_seen - keys)
@@ -654,12 +695,24 @@ class Hunter:
         self.collect_at = now + 0.05
         self.stage = "드롭 수집 완료 대기"
         if state.get("actor_phase", 0) not in (0, 1, 2):
+            if self.loot_busy_since is None:
+                self.loot_busy_since = now
+            if now - self.loot_busy_since >= LOOT_BUSY_FIGHT and any(
+                living(m) and math.dist(m["position"], state["position"]) <= 128
+                for m in self.huntable(self.mobs, state)
+            ):
+                # A monster is fighting over the drops: let the hunt take it on.
+                # The drops stay queued and the stall clock restarts.
+                self.stall_since = now
+                self.stage = "줍기 중 근처 몬스터와 교전"
+                return False
             if self.loot_navigation:
                 self.loot_navigation[1].best_at = now
                 self.loot_navigation[1].progress_at = now
             self.collector.deadline = max(self.collector.deadline, now + 1.5)
             self.stage = "공격 동작 종료 후 수집 대기"
             return True
+        self.loot_busy_since = None
         position = tuple(state["position"])
         for site, until in list(self.loot_sites.items()):
             if any(math.dist(i["position"], site) <= 80 for i in items):
@@ -1033,7 +1086,7 @@ class Hunter:
             return
         nearby = [
             m
-            for m in self.mobs
+            for m in self.approachable(self.huntable(self.mobs, state), now)
             if living(m)
             and identity(m) != identity(self.target)
             and math.dist(m["position"], state["position"]) <= LOCAL_SWITCH_COST * 0.8
@@ -1080,7 +1133,7 @@ class Hunter:
                 return False
             eligible = [
                 m
-                for m in self.mobs
+                for m in self.huntable(self.mobs, state)
                 if self.blacklist.get(identity(m), 0) <= now
                 and (not self.settings["max_monster_hp"] or m["max_hp"] <= self.settings["max_monster_hp"])
             ]
@@ -1238,7 +1291,11 @@ class Hunter:
                 self.move_at = now
                 return
         if self.target is None:
-            candidates = self.mobs
+            only = self.monster_choice(state)
+            if only == []:
+                e.pause("잡을 몬스터 이름을 하나 이상 입력하세요. (자동사냥 → 잡을 몬스터)")
+                return
+            candidates = self.approachable(self.huntable(self.mobs, state), now)
             if self.defense_radius:
                 candidates = [
                     m
@@ -1264,19 +1321,30 @@ class Hunter:
                 self.target_since = now
                 self.adopt_target(self.target, state, now, "경로 기준 새 대상")
                 self.e.notify(
-                    f"경로 기준 대상 #{self.target['id']} 선택 · 이동 {self.path_cost:.0f}px / 다음 {len(self.planned_route)}개 대상 계획"
+                    f"경로 기준 대상 {self.target.get('name') or '몬스터'} 선택 · 이동 {self.path_cost:.0f}px / 다음 {len(self.planned_route)}개 대상 계획"
                 )
             else:
                 if self.defense_radius:
                     self.defense_done = True
                     self.stage = "주변 정리 완료"
                     return
-                self.stage = "탐색: 메모리에 유효한 몬스터 없음"
                 if not self.no_target_at:
                     self.no_target_at = now
-                if now - self.no_target_at > 60:
-                    e.pause("60초 동안 유효한 몬스터를 찾지 못했습니다. 맵과 대상 HP 제한을 확인하세요.")
-                    return
+                if only is None:
+                    self.stage = "탐색: 메모리에 유효한 몬스터 없음"
+                    if now - self.no_target_at > 60:
+                        e.pause("60초 동안 유효한 몬스터를 찾지 못했습니다. 맵과 대상 HP 제한을 확인하세요.")
+                        return
+                else:
+                    # Chosen monsters can be rare or far: patrol longer before giving up.
+                    wanted = ", ".join(only)
+                    self.stage = f"탐색: {wanted} 찾는 중"
+                    if now - self.no_target_at > FILTERED_SEARCH_SECONDS:
+                        e.pause(
+                            f"{FILTERED_SEARCH_SECONDS // 60}분 동안 {wanted}을(를) 찾지 못했습니다. "
+                            "맵과 잡을 몬스터 설정을 확인하세요."
+                        )
+                        return
                 if not self.patrol:
                     return
                 if self.patrol_index >= len(self.patrol):
@@ -1352,6 +1420,7 @@ class Hunter:
             if now - self.move_at > 3 or (now - self.target_since > 25 and self.attack_started is None):
                 if self.damage_observed:
                     log.info("공격 중이던 대상의 추격 경로가 막혀 다른 대상으로 넘어갑니다.")
+                self.avoid_area(now)
                 self.abandon(now, "추격 경로 정체", APPROACH_SKIP_SECONDS)
                 return
             if self.approach(point, state, now):
