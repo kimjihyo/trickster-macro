@@ -2,7 +2,7 @@
 // renderer never sees the token, and starts the daemon elevated when needed.
 const { app, BrowserWindow, ipcMain, dialog } = require("electron");
 const { autoUpdater } = require("electron-updater");
-const { spawn } = require("node:child_process");
+const { execFile, spawn } = require("node:child_process");
 const fs = require("node:fs");
 const path = require("node:path");
 
@@ -266,10 +266,24 @@ async function stopDaemon() {
   await new Promise((r) => setTimeout(r, 800)); // let the process exit and release its exe
 }
 
+// Claude Code / Codex keep TricksterMCP.exe (stdio) running for the whole
+// session, which locks the file the installer must replace. It only relays
+// requests to the daemon, so ending it loses nothing; after the update the
+// MCP client reconnects to the same path (no re-registration).
+function stopMcpServers() {
+  return new Promise((resolve) => {
+    execFile("taskkill", ["/IM", "TricksterMCP.exe", "/F"], { windowsHide: true }, (err) => {
+      // exit code 128: none running
+      setTimeout(resolve, err ? 0 : 500);
+    });
+  });
+}
+
 async function install() {
   setUpdate({ state: "installing" });
   if (stream) stream.abort();
   await stopDaemon();
+  await stopMcpServers();
   autoUpdater.quitAndInstall(true, true);
 }
 

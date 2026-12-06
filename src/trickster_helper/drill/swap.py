@@ -8,7 +8,7 @@ hands back to the ordinary "waiting for a new drill" pause.
 
 import struct
 
-from trickster_helper.game.inventory import best_drill, slot_center, tab_point
+from trickster_helper.game.inventory import best_drill, grid_center, rows_to_show, slot_center, tab_point
 from trickster_helper.logs import log
 
 I_KEY = 0x49
@@ -19,6 +19,8 @@ class DrillSwap:
     SETTLE = 0.15  # let the UI redraw after each input
     OPEN_TIMEOUT = 1.5
     TAB_RETRY = 0.6
+    SCROLL_SETTLE = 0.3
+    MAX_SCROLLS = 3
     EQUIP_TIMEOUT = 2.0
     CLOSE_TIMEOUT = 1.5
     RETRY_AFTER = 30.0
@@ -56,6 +58,7 @@ class DrillSwap:
         self.key_sent = False
         self.tab_clicks = 0
         self.equip_clicks = 0
+        self.scrolls = 0
         self.target = None
         self.next_at = now
         self.deadline = now + self.OPEN_TIMEOUT
@@ -120,6 +123,18 @@ class DrillSwap:
             self.fail(now, "인벤토리에 교체할 드릴이 없습니다(내구도 남은 드릴 없음)", no_drill=True)
             return
         self.target = best
+        notches = rows_to_show(inv, best["index"])
+        if notches:
+            # Below (or above) the visible rows: wheel it into view, then re-read.
+            if self.scrolls >= self.MAX_SCROLLS:
+                self.fail(now, "인벤토리를 스크롤해도 드릴이 보이지 않습니다")
+                return
+            if not self.engine.mouse.wheel_ui(grid_center(inv), inv["rect"], state, notches):
+                self.fail(now, "인벤토리 스크롤이 거부되었습니다")
+                return
+            self.scrolls += 1
+            self.next_at = now + self.SCROLL_SETTLE
+            return
         self.engine.trace(
             "drill_swap",
             stage="pick",

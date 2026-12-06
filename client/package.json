@@ -35,6 +35,10 @@
       {
         "from": "../dist/TricksterDaemon.exe",
         "to": "TricksterDaemon.exe"
+      },
+      {
+        "from": "../dist/TricksterMCP.exe",
+        "to": "TricksterMCP.exe"
       }
     ],
     "win": {
@@ -44,6 +48,9 @@
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "TricksterHelper",
       "artifactName": "TricksterHelper-Setup.exe",
       "deleteAppDataOnUninstall": false
     },
