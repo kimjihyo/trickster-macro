@@ -127,6 +127,10 @@ class Game(ProcessReader):
             x, y = struct.unpack_from("<hh", raw, 0x6C)
             item = self.pointer(actor + 0x220)
             ghost = bool(raw[0x180])
+            try:
+                name = names.item_name(self, self.pointer(item + 0x24)) if item else ""
+            except OSError:
+                name = ""
             selectable = not ghost or ghost_selectable(self, state)
             if (
                 selectable
@@ -145,6 +149,7 @@ class Game(ProcessReader):
                         "position": (x, y),
                         "bounds": checked_bounds(raw, (-28, -48, 28, 16)),
                         "ghost": ghost,
+                        "name": name,
                     }
                 )
 

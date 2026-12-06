@@ -114,6 +114,23 @@ def ground_outside_self(point, state):
     return not (left - 2 <= dx <= right + 2 and top - 2 <= dy <= bottom + 2)
 
 
+Z_REACH = 40  # px from the character that Z still picks up (measured: 32 px 85-100 %)
+
+
+def closer_ground(terrain, point, distance, margin=8):
+    """True if a walkable tile centre is meaningfully closer to ``point``."""
+    reachable = getattr(terrain, "reachable", None)
+    if reachable is None:
+        return True
+    gx, gy = int(point[0]) // 16, int(point[1]) // 16
+    return any(
+        (gx + dx, gy + dy) in reachable
+        and math.dist(((gx + dx) * 16 + 8, (gy + dy) * 16 + 8), point) < distance - margin
+        for dx in range(-3, 4)
+        for dy in range(-3, 4)
+    )
+
+
 class LootApproach:
     @classmethod
     def select(cls, items, position, previous, now):
@@ -250,6 +267,10 @@ class LootApproach:
         if distance <= pickup_radius:
             return "ready", None
         if close and self.arrived((px, py)) and distance <= 32:
+            return "ready", None
+        if close and distance <= Z_REACH and not closer_ground(terrain, point, distance):
+            # Dropped past the walkable edge: no stand spot gets closer, and Z
+            # reaches about two tiles (live 2026-12-06: 36 px from the edge).
             return "ready", None
         if self.last_position is None or math.dist((px, py), self.last_position) > 8:
             self.last_position = (px, py)

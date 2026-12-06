@@ -35,12 +35,13 @@ class ApproachGraceTests(unittest.TestCase):
             self.assertIsNotNone(x.target)
             self.assertEqual(x.stage, "접근 지점 재탐색")
             x.next_input = 0
-            x.tick(state, 11)
+            x.tick(state, 10 + h.APPROACH_GRACE * 0.6)  # still within the grace
             self.assertIsNotNone(x.target)
             x.next_input = 0
-            x.tick(state, 11.6)
+            late = 10 + h.APPROACH_GRACE + 0.1
+            x.tick(state, late)
         self.assertIsNone(x.target)
-        self.assertEqual(x.blacklist[(1, 2)], 11.6 + h.APPROACH_SKIP_SECONDS)
+        self.assertEqual(x.blacklist[(1, 2)], late + h.APPROACH_SKIP_SECONDS)
         self.assertFalse(case.stops)
 
     def test_recovered_approach_resets_the_grace_timer(self):

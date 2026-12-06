@@ -16,7 +16,12 @@ DEFAULTS = {
     "mp_reserve_percent": 20,
     "max_monster_hp": 0,
     "skills": {},
+    # Names typed by the user, matched exactly on every map.
+    # None = every monster / every item; a list = only those names.
+    "monster_filter": None,
+    "item_filter": None,
 }
+MAX_FILTER_NAMES = 200
 CAST_MODES = ("auto", "target", "instant", "ground", "self")
 AREA_SKILLS = {2111, 2109}
 
@@ -45,6 +50,9 @@ def validate_settings(settings):
             raise ValueError("HP/MP 비율은 0~100입니다.")
         out[key] = value
     out["max_monster_hp"] = max(0, int(settings.get("max_monster_hp", 0)))
+    for key in ("monster_filter", "item_filter"):
+        value = settings.get(key)
+        out[key] = names_list(value) if isinstance(value, list) else None
     for key, value in settings.get("skills", {}).items():
         role = value.get("role", "auto")
         if role not in ("auto", "attack", "buff", "passive", "off"):
@@ -79,6 +87,15 @@ def validate_settings(settings):
             "target": value.get("target", "self") if value.get("target") in ("self", "instant") else "self",
         }
     return out
+
+
+def names_list(values):
+    """Unique, non-empty names in order."""
+    out = []
+    for value in values:
+        if isinstance(value, str) and value.strip() and value.strip() not in out:
+            out.append(value.strip()[:64])
+    return out[:MAX_FILTER_NAMES]
 
 
 def save_settings(settings):

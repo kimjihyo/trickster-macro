@@ -83,6 +83,24 @@ export function HuntTab({ view, hunt, onHunt }) {
           </Row>
         </Card>
       )}
+      {settings && (
+        <FilterCard
+          title="잡을 몬스터"
+          all="모든 몬스터"
+          only={settings.monster_filter ?? null}
+          placeholder="몬스터 이름 (예: 코라퓨퓨)"
+          onChange={(monster_filter) => onHunt({ monster_filter })}
+        />
+      )}
+      {settings && (
+        <FilterCard
+          title="주울 아이템"
+          all="모든 아이템"
+          only={settings.item_filter ?? null}
+          placeholder="아이템 이름 (예: 메로우의 아가미)"
+          onChange={(item_filter) => onHunt({ item_filter })}
+        />
+      )}
       <Card title="스킬">
         {skills.length === 0 && <div className="empty">퀵슬롯에 등록된 스킬이 없어요</div>}
         {skills.map((s) => (
@@ -101,6 +119,50 @@ export function HuntTab({ view, hunt, onHunt }) {
         ))}
       </Card>
     </>
+  );
+}
+
+// "All" switch; when off, only the names typed here count (exact match, all maps).
+function FilterCard({ title, all, only, placeholder, onChange }) {
+  const [text, setText] = useState("");
+  const add = () => {
+    const name = text.trim();
+    setText("");
+    if (name && !only.includes(name)) onChange([...only, name]);
+  };
+  return (
+    <Card title={title}>
+      <Row label={all}>
+        <Switch label={all} checked={only == null} onChange={(v) => onChange(v ? null : [])} />
+      </Row>
+      {only != null && (
+        <>
+          <div className="name-input">
+            <input
+              value={text}
+              maxLength={64}
+              placeholder={placeholder}
+              aria-label={placeholder}
+              onChange={(e) => setText(e.target.value)}
+              onKeyDown={(e) => {
+                // Enter while composing Hangul only finishes the syllable.
+                if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+              }}
+            />
+            <button className="pill" disabled={!text.trim()} onClick={add}>
+              추가
+            </button>
+          </div>
+          {only.map((name) => (
+            <Row key={name} label={name}>
+              <button className="pill" aria-label={`${name} 빼기`} onClick={() => onChange(only.filter((n) => n !== name))}>
+                빼기
+              </button>
+            </Row>
+          ))}
+        </>
+      )}
+    </Card>
   );
 }
 
