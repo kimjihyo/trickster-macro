@@ -24,7 +24,7 @@ class FakeDaemon:
         self.calls.append((method, path, body))
         if path == "/state":
             return self.states.pop(0) if len(self.states) > 1 else self.states[0]
-        if path.startswith("/items/"):
+        if path.startswith("/items/") or path == "/travel":
             return {"job": "j1"}
         if path.startswith("/jobs/"):
             return self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
@@ -79,7 +79,18 @@ class ProtocolTests(unittest.TestCase):
         self.assertIn("tools", replies[0]["result"]["capabilities"])
         names = [t["name"] for t in replies[1]["result"]["tools"]]
         self.assertEqual(
-            names, ["status", "map_info", "start_hunt", "start_drill", "stop", "list_items", "use_item"]
+            names,
+            [
+                "status",
+                "map_info",
+                "go_to_map",
+                "go_to_npc",
+                "start_hunt",
+                "start_drill",
+                "stop",
+                "list_items",
+                "use_item",
+            ],
         )
         self.assertEqual(replies[3]["error"]["code"], -32601)
 
@@ -195,6 +206,40 @@ class ToolTests(unittest.TestCase):
             [dict(name="돈 주반니", position=[631, 1130]), dict(name=None, position=[1339, 970])],
         )
         self.assertEqual(result["portals"], [dict(destination="북부", map=27, position=[2, 3])])
+
+    def test_go_to_map_waits_for_arrival(self):
+        daemon = FakeDaemon(
+            jobs=[
+                dict(state="running", stage="포탈로 이동 중"),
+                dict(
+                    state="done",
+                    target="메갈로폴리스 광장",
+                    route=["수중무덤", "메갈로폴리스 광장"],
+                    map_name="메갈로폴리스 광장",
+                ),
+            ]
+        )
+        result, error = call(server(daemon), "go_to_map", {"name": "메갈로폴리스 광장"})
+        self.assertFalse(error)
+        self.assertEqual(daemon.calls[0], ("POST", "/travel", {"map": "메갈로폴리스 광장"}))
+        self.assertEqual(result["state"], "done")
+        self.assertEqual(result["route"], ["수중무덤", "메갈로폴리스 광장"])
+
+    def test_a_long_walk_answers_running_without_an_error(self):
+        daemon = FakeDaemon(jobs=[dict(state="running", stage="수중무덤 포탈로 이동 중 (2/9)")])
+        result, error = call(server(daemon), "go_to_map", {"name": "메갈로폴리스 광장"})
+        self.assertFalse(error)
+        self.assertEqual((result["state"], result["job"]), ("running", "j1"))
+        self.assertIn("2/9", result["stage"])
+
+    def test_go_to_npc_failure_is_an_error_with_candidates(self):
+        daemon = FakeDaemon(
+            jobs=[dict(state="failed", reason="NPC를 찾지 못했습니다", candidates=["돈 주반니"])]
+        )
+        result, error = call(server(daemon), "go_to_npc", {"name": "주반"})
+        self.assertTrue(error)
+        self.assertIn("돈 주반니", result)
+        self.assertEqual(daemon.calls[0], ("POST", "/travel", {"npc": "주반"}))
 
     def test_unknown_tool_and_bad_arguments_are_errors(self):
         srv = server(FakeDaemon())

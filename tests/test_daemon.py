@@ -248,6 +248,25 @@ class DaemonApiTests(unittest.TestCase):
             self.assertEqual(self.request("POST", "/items/use", body)[0], 400, body)
         self.assertTrue(self.d.engine.commands.empty())
 
+    def test_travel_queues_a_map_or_npc_job(self):
+        self.assertEqual(self.request("POST", "/travel", {"map": "북부"})[0], 409)
+        self.d.connected = True
+        status, body = self.request("POST", "/travel", {"map": " 고스트블루 필드1 - 북부 "})
+        self.assertEqual(status, 202)
+        cmd, spec = self.d.engine.commands.get_nowait()
+        self.assertEqual(
+            (cmd, spec["kind"], spec["map"], spec["id"]),
+            ("inventory_job", "travel", "고스트블루 필드1 - 북부", body["job"]),
+        )
+        self.assertEqual(self.request("POST", "/travel", {"npc": "돈 주반니"})[0], 202)
+        self.assertEqual(self.d.engine.commands.get_nowait()[1]["npc"], "돈 주반니")
+        for bad in ({}, {"map": "a", "npc": "b"}, {"map": " "}):
+            self.assertEqual(self.request("POST", "/travel", bad)[0], 400, bad)
+
+    def test_state_shows_the_running_job(self):
+        self.d.report = dict(inventory_job=dict(id="t1", kind="travel", state="running", stage="이동 중"))
+        self.assertEqual(self.request("GET", "/state")[1]["job"]["stage"], "이동 중")
+
     def test_list_items_queues_a_list_job(self):
         self.d.connected = True
         status, body = self.request("POST", "/items/list", {"tab": "etc"})

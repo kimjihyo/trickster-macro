@@ -49,6 +49,7 @@ from trickster_helper.navigation.geometry import (
 )
 from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
 from trickster_helper.paths import STATUS_FILE
+from trickster_helper.travel_job import TravelJob
 from trickster_helper.win32.api import u
 from trickster_helper.win32.focus import bring_to_front
 from trickster_helper.win32.input import Mouse
@@ -117,6 +118,8 @@ class Engine:
         self.names_retry_at = 0
         self.names_thread = None
         self.names_generation = 0
+        self.world_graph = None  # portal graph for travel (None: the bundled one)
+        self.travel_portals = None  # while traveling: the portals the click guard avoids
         self.session = time.time_ns()
         self.empty_requests = 0
         self.late_check_at = 0
@@ -345,7 +348,10 @@ class Engine:
         """Mouse.click_guard: never talk to an NPC/pet/player or step into a portal."""
         if not clear_of_actors(world, self.blockers):
             return "NPC·펫·캐릭터 위"
-        portals = self.terrain.portals if self.terrain is not None else ()
+        if self.travel_portals is not None:
+            portals = self.travel_portals  # traveling: every portal except the next one
+        else:
+            portals = self.terrain.portals if self.terrain is not None else ()
         if portals and portal_click_blocked(state["position"], world, portals):
             return "포탈 영역"
         return None
@@ -1050,14 +1056,21 @@ class Engine:
             return refuse("다른 인벤토리 작업이 진행 중입니다.")
         if self.drill_swap.active:
             return refuse("드릴 교체 중입니다. 잠시 뒤 다시 요청하세요.")
-        job = InventoryJob(
-            self,
-            job_id,
-            spec["kind"],
-            tab=spec.get("tab", "use"),
-            name=spec.get("name"),
-            count=spec.get("count", 0),
-        )
+        if spec["kind"] == "travel":
+            if self.running:
+                self.pause(f"이동 요청으로 자동 {'드릴' if self.mode == 'drill' else '사냥'}을 멈췄습니다.")
+            job = TravelJob(
+                self, job_id, map_query=spec.get("map"), npc_query=spec.get("npc"), graph=self.world_graph
+            )
+        else:
+            job = InventoryJob(
+                self,
+                job_id,
+                spec["kind"],
+                tab=spec.get("tab", "use"),
+                name=spec.get("name"),
+                count=spec.get("count", 0),
+            )
         self.jobs[job_id] = job.status
         for old in list(self.jobs)[:-20]:
             del self.jobs[old]
@@ -1066,20 +1079,34 @@ class Engine:
             return None
         job.start(self.game.state(), time.monotonic())
         self.job = job
-        self.notify(
-            "인벤토리 작업 중 · " + (f"{job.name} {job.count}개 사용" if job.kind == "use" else "목록 읽기")
-        )
+        if job.status["kind"] == "travel":
+            self.notify(f"이동 중 · {job.status['target']}")
+        else:
+            self.notify(
+                "인벤토리 작업 중 · "
+                + (f"{job.name} {job.count}개 사용" if job.kind == "use" else "목록 읽기")
+            )
         return None
 
     def tick_job(self, state, now=None):
         job = self.job
+        touched = getattr(self.input_guard, "last_physical_input", 0)
         if not self.mouse.foreground():
             job.finish("게임 창이 앞에 없어 중단했습니다.")
+        elif job.status["kind"] == "travel" and touched > job.began:
+            # The player clicked or pressed a key in the game: they take over.
+            job.finish("직접 조작으로 중단했습니다")
         else:
             job.tick(state, time.monotonic() if now is None else now)
         if not job.active:
             self.job = None
-            if self.running:
+            if job.status["kind"] == "travel":
+                done = job.status["state"] == "done"
+                self.notify(
+                    f"이동 {'완료' if done else '중단'} · {job.status.get('target')}"
+                    + ("" if done else f" · {job.status.get('reason', '')}")
+                )
+            elif self.running:
                 self.notify("인벤토리 작업 끝 · 하던 일을 이어서 합니다")
 
     def handle_command(self, cmd, value):

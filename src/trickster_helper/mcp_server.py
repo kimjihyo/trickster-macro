@@ -79,6 +79,13 @@ TAB_PROPERTY = {
     "description": "인벤토리 탭: use(사용), equip(장비), drill(드릴), pet(펫), etc(기타). 기본 use.",
 }
 
+TRAVEL_WAIT = 300  # s an MCP call waits for a walk before answering "still running"
+TRAVEL_NOTE = (
+    "포탈만 걸어서 지나갑니다(NPC 순간이동, 귀환 아이템은 쓰지 않음). 사냥/드릴 중이면 멈춥니다. "
+    "가는 동안 게임 창이 앞에 있어야 하고, 사용자가 마우스/키보드를 쓰면 중단됩니다. "
+    "오래 걸리면 state=running으로 먼저 답하니 status로 진행 상황을 확인하세요."
+)
+
 TOOLS = [
     tool(
         "status",
@@ -88,6 +95,20 @@ TOOLS = [
         "map_info",
         "지금 맵의 미니맵 내용: NPC 이름과 좌표, 포탈과 목적지 맵. 좌표는 게임 맵 픽셀(캐릭터 위치와 같은 단위)입니다. "
         "이름이 null인 NPC는 맵 파일에 없고 아직 화면에 나온 적이 없는 NPC입니다.",
+    ),
+    tool(
+        "go_to_map",
+        "지정한 맵까지 포탈을 따라 걸어서 이동합니다. 이름은 공백을 무시하고 비교하며, 일부만 맞는 이름이 여러 개면 "
+        "후보를 돌려줍니다. " + TRAVEL_NOTE,
+        {"name": {"type": "string", "description": "맵 이름, 예: 메갈로폴리스 광장"}},
+        required=("name",),
+    ),
+    tool(
+        "go_to_npc",
+        "지정한 NPC 옆까지 이동합니다. 지금 맵에 없으면 그 NPC가 있는 맵을 찾아 포탈로 걸어간 뒤 NPC 옆에 섭니다"
+        "(말을 걸지는 않음). " + TRAVEL_NOTE,
+        {"name": {"type": "string", "description": "NPC 이름, 예: 돈 주반니"}},
+        required=("name",),
     ),
     tool(
         "start_hunt",
@@ -142,7 +163,18 @@ class Server:
             k: v
             for k, v in dict(state, hunt=hunt).items()
             if k
-            in ("connected", "running", "mode", "message", "map_name", "health", "drill", "hunt", "pickups")
+            in (
+                "connected",
+                "running",
+                "mode",
+                "message",
+                "map_name",
+                "health",
+                "drill",
+                "hunt",
+                "pickups",
+                "job",
+            )
         }
 
     def tool_map_info(self):
@@ -207,6 +239,30 @@ class Server:
         status = self.wait_job(job, 20 + 4 * count)
         keys = ("state", "name", "requested", "used", "remaining", "reason", "candidates")
         return {k: status[k] for k in keys if status.get(k) is not None}
+
+    def travel(self, body):
+        job = self.daemon.request("POST", "/travel", body)["job"]
+        status = self.wait_job(job, TRAVEL_WAIT)
+        if status.get("state") == "timeout":
+            status = dict(status, state="running", reason="아직 이동 중입니다. status의 job으로 확인하세요.")
+        keys = (
+            "state",
+            "target",
+            "destination",
+            "map_name",
+            "route",
+            "hops",
+            "stage",
+            "reason",
+            "candidates",
+        )
+        return {k: status[k] for k in keys if status.get(k) not in (None, [])} | {"job": job}
+
+    def tool_go_to_map(self, name):
+        return self.travel({"map": name})
+
+    def tool_go_to_npc(self, name):
+        return self.travel({"npc": name})
 
     # -- JSON-RPC -------------------------------------------------------------
 

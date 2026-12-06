@@ -165,6 +165,15 @@ class ParserTests(unittest.TestCase):
         )
 
 
+class NpcMapTests(unittest.TestCase):
+    def test_npc_maps_lists_named_npcs_of_every_map(self):
+        m, _ = aquaris()
+        map_record(m, 50, "노라의 하수관", [(1002, 3), (9999, 4)])
+        names = {1001: "돈 주반니", 1037: "라비다", 17430: "안타레스", 1002: "미란다 워티"}
+        found = map_info.npc_maps(make_game(m), names)
+        self.assertEqual(found, {INDEX: ["돈 주반니", "라비다", "안타레스"], 50: ["미란다 워티"]})
+
+
 class ReadTests(unittest.TestCase):
     def test_npc_dots_get_names_from_the_sign_list_or_a_visible_npc(self):
         m, state = aquaris()

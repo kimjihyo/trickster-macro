@@ -68,6 +68,9 @@ class Game(ProcessReader):
     def map_info(self, state, character_names, previous=None):
         return map_info.read(self, state, character_names, previous)
 
+    def npc_maps(self, character_names):
+        return map_info.npc_maps(self, character_names)
+
     def other_actors(self, state):
         """Placed actors that must never be clicked: players, pets, NPCs, shops.
 

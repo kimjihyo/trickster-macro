@@ -48,6 +48,7 @@ jobs:
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --uac-admin
           --name TricksterDaemon --paths src
+          --add-data "src/trickster_helper/data/map_graph.json:trickster_helper/data"
           scripts/helper.pyw
 
       # MCP server for Claude Code / Codex: a console exe (stdio) without

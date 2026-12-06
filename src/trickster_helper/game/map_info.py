@@ -69,6 +69,36 @@ def placed_npcs(game, index):
     return [struct.unpack_from("<ii", data, i * NPC_RECORD) for i in range(count)]
 
 
+MAP_COUNT = 1024  # map numbers to look through (the client registers about 800)
+
+
+def npc_maps(game, names, count=MAP_COUNT):
+    """Map number -> names of the NPCs its sign file places (every map, not only this one)."""
+    array = game.pointer(game.base + game_names.MAP_TABLE)
+    if not array:
+        raise ValueError("맵 정보 표를 찾지 못했습니다.")
+    out = {}
+    for index in range(1, count):
+        try:
+            raw = game.read(array + index * game_names.MAP_RECORD, MAP_NPCS + 8)
+            if struct.unpack_from("<I", raw, 4)[0] != index:
+                continue
+            pointer, total = struct.unpack_from("<Ii", raw, MAP_NPCS)
+            if not pointer or not 0 < total <= MAX_NPCS:
+                continue
+            data = game.read(pointer, total * NPC_RECORD)
+        except OSError, struct.error:
+            continue
+        found = []
+        for i in range(total):
+            name = names.get(struct.unpack_from("<i", data, i * NPC_RECORD)[0])
+            if name and name not in found:
+                found.append(name)
+        if found:
+            out[index] = found
+    return out
+
+
 def character_links(game):
     """Every CharacterInfo link: each node's own, plus its +0x4/+0xC neighbours."""
     needle = struct.pack("<I", game.base + CHARACTER_VTABLE)

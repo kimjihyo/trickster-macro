@@ -37,7 +37,7 @@ command = 'C:\Users\<사용자>\AppData\Local\Programs\trickster-helper-client\r
 
 **업데이트할 때**: 설치 경로가 바뀌지 않으므로 다시 등록할 필요가 없습니다. 앱은 업데이트를 설치하기 직전에 실행 중인 MCP 서버를 끕니다. 업데이트가 끝나면 Claude Code에서는 `/mcp`로 다시 연결하거나 새 세션을 열고, Codex는 세션을 다시 시작하세요.
 
-쓸 수 있는 도구는 `status`, `map_info`(지금 맵의 NPC와 포탈), `start_hunt`, `start_drill`, `stop`, `list_items`, `use_item`입니다. 자세한 내용은 [docs/mcp.md](docs/mcp.md)에 있습니다.
+쓸 수 있는 도구는 `status`, `map_info`(지금 맵의 NPC와 포탈), `go_to_map`·`go_to_npc`(포탈로 걸어서 이동), `start_hunt`, `start_drill`, `stop`, `list_items`, `use_item`입니다. 자세한 내용은 [docs/mcp.md](docs/mcp.md)에 있습니다.
 
 ## 문제 신고
 

@@ -14,7 +14,8 @@ Endpoints
                           never toggles off), pause, prepare, shutdown
 - POST /items/use         {name, count, tab?}: use an item from the inventory -> 202 {job}
 - POST /items/list        {tab?}: names and quantities of one inventory tab -> 202 {job}
-- GET  /jobs/<id>         progress / result of an inventory request
+- POST /travel            {map} or {npc}: walk there through portals -> 202 {job}
+- GET  /jobs/<id>         progress / result of an inventory or travel request
 - GET  /terrain           map preview (cells base64, route targets)
 - GET  /map               minimap content: NPC dots with names, portals (game/map_info.py)
 - GET  /hunt, PUT /hunt   hunting settings and the skill list
@@ -83,6 +84,7 @@ def view(report, connected, message):
             "route": [m.get("position") for m in r.get("hunt_route") or [] if m.get("position")],
         },
         "pickups": r.get("pickups", 0),
+        "job": job_view(r.get("inventory_job")),
         "health": {
             "hp": health.get("hp", drill_health.get("hp")),
             "max_hp": health.get("max_hp", drill_health.get("max_hp")),
@@ -90,6 +92,14 @@ def view(report, connected, message):
             "max_mp": health.get("max_mp", drill_health.get("max_mp")),
         },
     }
+
+
+def job_view(job):
+    """The running app/MCP request, for the client's status line (None when idle)."""
+    if not job:
+        return None
+    keys = ("id", "kind", "state", "stage", "target", "route", "hops", "name", "used", "requested")
+    return {k: job[k] for k in keys if k in job}
 
 
 def terrain_payload(terrain, targets, version):
@@ -299,6 +309,19 @@ class Daemon:
         self.engine.commands.put(("inventory_job", spec))
         return 202, {"job": spec["id"]}
 
+    def travel(self, body):
+        """Queue a walk to a map ({map}) or an NPC ({npc}); poll GET /jobs/<id>."""
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        target = {k: str(body.get(k) or "").strip()[:64] for k in ("map", "npc")}
+        target = {k: v for k, v in target.items() if v}
+        if len(target) != 1:
+            return 400, {"error": "map 또는 npc 중 하나만 지정하세요."}
+        spec = dict(kind="travel", id=secrets.token_hex(4), **target)
+        self.engine.jobs[spec["id"]] = dict(spec, state="queued", target=next(iter(target.values())))
+        self.engine.commands.put(("inventory_job", spec))
+        return 202, {"job": spec["id"]}
+
     def job(self, job_id):
         status = self.engine.jobs.get(job_id)
         if status is None:
@@ -434,6 +457,8 @@ class Daemon:
                     return self.send_json(status, out)
                 if path in ("/items/use", "/items/list"):
                     return self.send_json(*daemon.inventory_job(path.removeprefix("/items/"), body))
+                if path == "/travel":
+                    return self.send_json(*daemon.travel(body))
                 return self.send_json(404, {"error": "not found"})
 
             def do_PUT(self):
