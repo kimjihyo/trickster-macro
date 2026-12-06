@@ -23,7 +23,7 @@ import urllib.error
 import urllib.request
 
 from trickster_helper import __version__
-from trickster_helper.names import NameList, monster_spawns, name_list
+from trickster_helper.names import NameList, monster_spawns, name_list, npc_places
 from trickster_helper.paths import LOG_DIR
 
 INFO_FILE = LOG_DIR.parent / "daemon.json"
@@ -131,9 +131,10 @@ TOOLS = [
     ),
     tool(
         "find_npc",
-        "NPC가 있는 맵을 알려 줍니다. 게임 메모리의 맵별 NPC 목록 기준이라 게임이 실행 중이어야 합니다(접속 직후 "
-        "몇 초는 읽는 중). 이름이 정확히 맞으면 그 NPC만, 아니면 비슷한 이름 최대 5개를 돌려줍니다. 지금 맵의 NPC "
-        "좌표는 map_info, 그 NPC에게 가려면 go_to_npc.",
+        "NPC가 있는 맵과 그 맵의 배치 좌표(positions, 맵 픽셀)를 알려 줍니다. trickster-db의 클라이언트 배치 "
+        "데이터 기준이라 게임이 꺼져 있어도 되고, 게임이 실행 중이면 게임 메모리의 맵별 NPC 목록도 합칩니다(live). "
+        "퀘스트 진행이나 서버 이벤트에 따라 실제로는 없을 수 있습니다. 이름이 정확히 맞으면(공백·대소문자 무시) 그 "
+        "NPC만, 아니면 비슷한 이름 최대 5개를 돌려줍니다. 지금 맵의 NPC는 map_info, 그 NPC에게 가려면 go_to_npc.",
         {"name": {"type": "string", "description": "NPC 이름, 예: 돈 주반니"}},
         required=("name",),
     ),
@@ -292,17 +293,30 @@ class Server:
         return found
 
     def tool_find_npc(self, name):
-        maps = self.daemon.request("GET", "/npcs")["maps"]
-        places = {}
-        for entry in maps:
+        # The client's placement files (bundled), plus what the running game lists.
+        places = {
+            npc: [dict(spot, positions=list(spot["positions"])) for spot in spots]
+            for npc, spots in npc_places().items()
+        }
+        try:
+            live = self.daemon.request("GET", "/npcs")["maps"]
+        except DaemonError:
+            live = None
+        for entry in live or []:
             for npc in entry["npcs"]:
-                places.setdefault(npc, []).append(dict(map=entry["map"], map_name=entry["map_name"]))
+                spots = places.setdefault(npc, [])
+                if all(spot["map"] != entry["map"] for spot in spots):
+                    spots.append(dict(map=entry["map"], map_name=entry["map_name"], positions=[]))
         names = NameList(sorted(places))
         exact = names.resolve(name)
         hits = [exact] if exact else names.suggest(name)
         if not hits:
             return {"state": "failed", "reason": f"NPC를 찾지 못했습니다: {name}"}
-        return {"exact": exact is not None, "npcs": [dict(name=n, maps=places[n]) for n in hits]}
+        return {
+            "exact": exact is not None,
+            "live": live is not None,
+            "npcs": [dict(name=n, maps=places[n]) for n in hits],
+        }
 
     def tool_filters(self):
         settings = self.daemon.request("GET", "/hunt")["settings"]

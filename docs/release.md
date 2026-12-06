@@ -12,7 +12,7 @@
 - 로컬 빌드:
   ```powershell
   python -m PyInstaller --onefile --windowed --uac-admin --name TricksterDaemon --paths src --add-data "src/trickster_helper/data/map_graph.json:trickster_helper/data" scripts/helper.pyw
-  python -m PyInstaller --onefile --console --name TricksterMCP --paths src --add-data "src/trickster_helper/data/monsters.json:trickster_helper/data" --add-data "src/trickster_helper/data/items.json:trickster_helper/data" --add-data "src/trickster_helper/data/monster_spawns.json:trickster_helper/data" scripts/trickster_mcp.py
+  python -m PyInstaller --onefile --console --name TricksterMCP --paths src --add-data "src/trickster_helper/data/monsters.json:trickster_helper/data" --add-data "src/trickster_helper/data/items.json:trickster_helper/data" --add-data "src/trickster_helper/data/monster_spawns.json:trickster_helper/data" --add-data "src/trickster_helper/data/npc_locations.json:trickster_helper/data" scripts/trickster_mcp.py
   cd client; npm install; npm run dist   # client/release/TricksterHelper-Setup.exe
   ```
 - 소스로 실행하려면 `cd client; npm start`를 씁니다. 클라이언트가 데몬(`scripts/helper.pyw`)을 관리자 권한으로 띄웁니다. 데몬만 띄우려면 `scripts/start_helper.ps1`을 씁니다.

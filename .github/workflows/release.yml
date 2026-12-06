@@ -60,6 +60,7 @@ jobs:
           --add-data "src/trickster_helper/data/monsters.json:trickster_helper/data"
           --add-data "src/trickster_helper/data/items.json:trickster_helper/data"
           --add-data "src/trickster_helper/data/monster_spawns.json:trickster_helper/data"
+          --add-data "src/trickster_helper/data/npc_locations.json:trickster_helper/data"
           scripts/trickster_mcp.py
 
       - uses: actions/setup-node@v4

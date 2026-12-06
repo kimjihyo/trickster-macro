@@ -2,7 +2,7 @@
 
 Map ids are the client's map numbers (``state["map_index"]``). Verified
 2026-12-06: the six portal regions of 아쿠아리스 (43) match the live
-``Game.portal_regions`` to the pixel. Regenerate with tools/import_map_graph.py.
+``Game.portal_regions`` to the pixel. Regenerate with tools/import_trickster_db.py.
 """
 
 import heapq

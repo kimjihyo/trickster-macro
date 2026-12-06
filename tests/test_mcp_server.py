@@ -21,7 +21,7 @@ class FakeDaemon:
         self.map = {}
         self.npc_maps = [
             dict(map=43, map_name="고스트블루 타운 - 아쿠아리스", npcs=["돈 주반니", "파치"]),
-            dict(map=44, map_name="아쿠아리스 여관", npcs=["소피아", "스탠 선장님"]),
+            dict(map=44, map_name="아쿠아리스 여관", npcs=["소피아", "스탠 선장님", "새로 온 상인"]),
             dict(map=1, map_name="메갈로폴리스 광장", npcs=["파치"]),
         ]
         self.hunt = dict(
@@ -39,6 +39,8 @@ class FakeDaemon:
         if path == "/map":
             return self.map
         if path == "/npcs":
+            if self.npc_maps is None:
+                raise m.DaemonError("게임이 실행 중이 아닙니다.")
             return {"maps": self.npc_maps}
         if path == "/hunt":
             if method == "PUT":
@@ -274,28 +276,44 @@ class ToolTests(unittest.TestCase):
     def test_find_monster_without_a_match_is_an_error(self):
         self.assertTrue(call(server(FakeDaemon()), "find_monster", {"name": "없는몬스터이름"})[1])
 
-    def test_find_npc_lists_every_map_with_that_npc(self):
+    def test_find_npc_answers_from_the_client_data_with_spots(self):
         result, error = call(server(FakeDaemon()), "find_npc", {"name": "파치"})
         self.assertFalse(error, result)
         self.assertTrue(result["exact"])
+        self.assertTrue(result["live"])
+        (pachi,) = result["npcs"]
+        self.assertEqual(pachi["name"], "파치")
+        self.assertIn(
+            dict(map=43, map_name="고스트블루 타운 - 아쿠아리스", positions=[[2345, 237]]), pachi["maps"]
+        )
+        self.assertIn(dict(map=1, map_name="메갈로폴리스 광장", positions=[[3134, 3210]]), pachi["maps"])
+        self.assertGreater(len(pachi["maps"]), 2)  # towns the game has not listed yet
+
+    def test_find_npc_works_with_the_game_closed(self):
+        daemon = FakeDaemon()
+        daemon.npc_maps = None  # GET /npcs fails: no game
+        result, error = call(server(daemon), "find_npc", {"name": "소피아"})
+        self.assertFalse(error, result)
+        self.assertFalse(result["live"])
+        self.assertIn(
+            dict(map=44, map_name="아쿠아리스 여관", positions=[[319, 456]]), result["npcs"][0]["maps"]
+        )
+
+    def test_find_npc_adds_npcs_only_the_game_lists(self):
+        result, error = call(server(FakeDaemon()), "find_npc", {"name": "새로 온 상인"})
+        self.assertFalse(error, result)
         self.assertEqual(
             result["npcs"],
-            [
-                dict(
-                    name="파치",
-                    maps=[
-                        dict(map=43, map_name="고스트블루 타운 - 아쿠아리스"),
-                        dict(map=1, map_name="메갈로폴리스 광장"),
-                    ],
-                )
-            ],
+            [dict(name="새로 온 상인", maps=[dict(map=44, map_name="아쿠아리스 여관", positions=[])])],
         )
 
     def test_find_npc_partial_names_and_misses(self):
         result, error = call(server(FakeDaemon()), "find_npc", {"name": "선장"})
         self.assertFalse(error)
         self.assertFalse(result["exact"])
-        self.assertEqual([n["name"] for n in result["npcs"]], ["스탠 선장님"])
+        self.assertEqual(
+            [n["name"] for n in result["npcs"]], ["스탠 선장님", "음령의 부선장", "듬직한 스탠 선장님"]
+        )
         self.assertTrue(call(server(FakeDaemon()), "find_npc", {"name": "없는 사람"})[1])
 
     def test_filters_reads_the_hunt_and_drill_filters(self):

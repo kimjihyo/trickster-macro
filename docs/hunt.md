@@ -15,7 +15,7 @@
 - 필터 입력란은 trickster-db의 이름 목록으로 자동완성합니다(`client/src/suggest.js`). 대상은 몬스터 1,384개, 아이템 42,616개(인벤토리 아이템 먼저, 그다음 캐시 아이템)입니다. 공백과 대소문자를 무시하고 비교하며, 같은 이름 → 앞부분이 같은 이름 → 중간에 들어간 이름 순으로 최대 5개를 보여 줍니다. 같은 순위에서는 짧은 이름이 먼저입니다.
   - Tab: 첫 번째 후보로 채웁니다. 한글 조합 중이면 조합이 끝난 뒤 채웁니다. 이미 후보와 같으면 원래처럼 포커스를 옮깁니다.
   - 후보 클릭: 목록에 바로 추가합니다. Enter: 입력한 그대로 추가합니다(목록에 없는 이름도 됩니다).
-  - 목록 파일(`src/trickster_helper/data/items.json`, `monsters.json`)은 필터 입력란이 처음 열릴 때 따로 불러옵니다. MCP `set_filters`도 같은 목록으로 이름을 확인합니다(`names.py`, MCP exe에 포함). trickster-db는 비공개라 앱이 내려받지 않습니다. 갱신: `python tools/import_names.py <trickster-db 폴더>`.
+  - 목록 파일(`src/trickster_helper/data/items.json`, `monsters.json`)은 필터 입력란이 처음 열릴 때 따로 불러옵니다. MCP `set_filters`도 같은 목록으로 이름을 확인합니다(`names.py`, MCP exe에 포함). trickster-db는 비공개라 앱이 내려받지 않습니다. 갱신: `python tools/import_trickster_db.py <trickster-db 폴더>`(trickster-db의 `trickster.sqlite`를 읽어 앱의 데이터 파일을 모두 다시 만듭니다. 아이템은 인벤토리 아이템만 넣고, 캐시 아이템을 뒤에 둡니다. 마이캠프 가구와 PC방 아이템은 바닥에 떨어지지 않아 뺍니다).
 - 몬스터 필터(`Hunter.huntable`)는 처음 대상을 고를 때, 가까운 대상으로 바꿀 때, 범위 공격 위치를 잡을 때 모두 씁니다. 목록이 비어 있으면 "잡을 몬스터 이름을 하나 이상 입력하세요"를 띄우고 정지합니다. 고른 몬스터가 안 보이면 맵을 순회하며 찾고, 5분(`FILTERED_SEARCH_SECONDS`) 동안 못 찾으면 정지합니다. 필터가 없을 때는 기존처럼 60초입니다. 드릴 방어(`defense_radius`)는 필터를 무시하고 다가온 몬스터를 모두 상대합니다.
 - 아이템 필터(`Hunter.wanted_items`)를 켜면 목록에 있는 아이템만 줍습니다. 고르지 않은 아이템도 클릭 장애물로는 계속 셉니다. 줍기 키(Z)는 게임이 가까운 아이템부터 줍기 때문에, 고른 아이템 바로 옆에 있던 다른 아이템이 함께 주워질 수 있습니다.
 - 비교할 이름은 메모리에서 읽습니다. 몬스터는 액터 `+0x3C`(CP949), 바닥 아이템은 `+0x220` → `+0x24` → `+0x14`입니다(`game/actors.py` `monsters`, `Game.ground_items`).
