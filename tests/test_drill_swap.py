@@ -28,19 +28,30 @@ ROOT, MANAGER, HOLDER, WINDOW, TABS, GRID, LIST = (
 ITEM_NAMES = {8000: "증정용 기본드릴", 8008: "카오스 드릴", 8220: "그랜드 드릴"}
 
 
-def lay_out_inventory(m, items, *, visible=True, origin=(147, 255), list_ptr=LIST):
+def lay_out_inventory(
+    m,
+    items,
+    *,
+    visible=True,
+    origin=(147, 255),
+    list_ptr=LIST,
+    path=(0x17C, 0x10C),
+    size=(280, 358),
+    shape=(7, 8),
+):
     """Inventory window as measured on the analyzed build (2026-12-06)."""
     m.u32(ROOT + 0x570, MANAGER)
     m.u32(MANAGER + 0x1BFC, HOLDER)
     m.u32(HOLDER, BASE + 0xA0A86C)
     m.u32(HOLDER + 0x4C8, WINDOW)
     m.u32(WINDOW, BASE + 0xA61BA4, 0x36389 if visible else 0x3418A)
-    m.h16(WINDOW + 0x58, *origin, 280, 358)
-    m.u32(WINDOW + 0x17C, TABS)
-    m.u32(TABS + 0x10C, GRID)
+    m.h16(WINDOW + 0x58, *origin, *size)
+    m.u32(WINDOW + path[0], TABS)
+    m.u32(TABS, BASE + 0xA00000)  # some UI object
+    m.u32(TABS + path[1], GRID)
     m.u32(GRID, BASE + 0xA3178C)
     m.h16(GRID + 0x58, 6, 42, 266, 288)
-    m.h16(GRID + 0x1E8, 7, 8, 36, 36)
+    m.h16(GRID + 0x1E8, *shape, 36, 36)
     m.u32(GRID + 0x1FC, list_ptr, 0, len(items))
     for i, (index, item_id, category, level, life) in enumerate(items):
         item = 0x400000 + i * 0x100
@@ -87,12 +98,39 @@ class InventoryParserTests(unittest.TestCase):
         self.assertFalse(inv["open"])
         self.assertEqual(inv["slots"], [])
 
-    def test_open_window_with_unexpected_size_is_rejected(self):
+    def test_open_window_with_unreadable_size_is_rejected(self):
         m = FakeMemory()
         lay_out_inventory(m, [])
-        m.h16(WINDOW + 0x58, 147, 255, 300, 358)
+        m.h16(WINDOW + 0x58, 147, 255, 0, 358)
         with self.assertRaises(RuntimeError):
             read_inventory(make_game(m), ROOT)
+
+    def test_grid_found_where_it_hung_live_later(self):
+        # Live 2026-12-06 (second session): window +0x17C held 0x779a7fff and
+        # the grid hung at +0x110 -> +0x4E4. The fixed path failed every swap.
+        m = FakeMemory()
+        lay_out_inventory(m, [(3, 8008, 6, 80, 400)], path=(0x110, 0x4E4))
+        m.u32(WINDOW + 0x17C, 0x779A7FFF)
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertEqual([s["id"] for s in inv["slots"]], [8008])
+
+    def test_grid_at_an_unknown_place_is_found_by_its_vtable(self):
+        m = FakeMemory()
+        m.put(WINDOW, bytes(0x600))  # whole objects are readable, as on the heap
+        m.put(TABS, bytes(0x600))
+        lay_out_inventory(m, [(3, 8008, 6, 80, 400)], path=(0x48, 0x2A0))
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertEqual([s["id"] for s in inv["slots"]], [8008])
+
+    def test_window_size_and_grid_shape_are_read_not_assumed(self):
+        # Players' inventory windows differ: use the size and shape in memory.
+        m = FakeMemory()
+        lay_out_inventory(m, [(9, 8008, 6, 80, 400), (85, 8220, 6, 100, 9)], size=(320, 430), shape=(8, 10))
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertEqual(inv["rect"], (147, 255, 320, 430))
+        self.assertEqual(slot_center(inv, 9), (147 + 6 + 1 * 36 + 18, 255 + 42 + 36 + 18))
+        self.assertEqual([s["visible"] for s in inv["slots"]], [True, False])
+        self.assertEqual(best_drill(inv["slots"])["id"], 8008)  # 85 is past the 80 visible cells
 
     def test_wrong_vtable_or_grid_shape_is_rejected(self):
         m = FakeMemory()
@@ -102,7 +140,7 @@ class InventoryParserTests(unittest.TestCase):
             read_inventory(make_game(m), ROOT)
         m = FakeMemory()
         lay_out_inventory(m, [])
-        m.h16(GRID + 0x1E8, 5, 8, 36, 36)
+        m.h16(GRID + 0x1E8, 0, 8, 36, 36)
         with self.assertRaises(RuntimeError):
             read_inventory(make_game(m), ROOT)
 

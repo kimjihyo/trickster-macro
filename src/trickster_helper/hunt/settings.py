@@ -2,11 +2,15 @@
 
 import json
 import math
+import os
+from pathlib import Path
 
 from trickster_helper.game.skills import SKILL_KINDS
 from trickster_helper.paths import APP_DIR
 
-SETTINGS = APP_DIR / "trickster_hunt_settings.json"
+# Tests point this elsewhere: the developer's own saved filters (an empty item
+# filter picks up nothing) must not change test results.
+SETTINGS = Path(os.environ.get("TRICKSTER_HELPER_SETTINGS") or APP_DIR / "trickster_hunt_settings.json")
 DEFAULTS = {
     "basic_attack": True,
     "drill_defense": True,

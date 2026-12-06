@@ -822,6 +822,15 @@ class HuntPaceTests(unittest.TestCase):
         self.assertLessEqual(h.APPROACH_GRACE, 0.8)
 
 
+class TestIsolationTests(unittest.TestCase):
+    def test_tests_never_read_the_apps_saved_settings(self):
+        # 2026-12-06: the dev app saved item_filter [] and 8 loot tests failed.
+        from trickster_helper.hunt import settings
+        from trickster_helper.paths import APP_DIR
+
+        self.assertNotEqual(settings.SETTINGS.parent, APP_DIR)
+
+
 class LootReachTests(unittest.TestCase):
     def test_drop_just_past_the_walkable_edge_is_picked_from_the_edge(self):
         # Live: a drop at (3688,2984) with the character stopped at the edge
