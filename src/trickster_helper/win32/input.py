@@ -225,6 +225,20 @@ class Mouse:
         width, height of the window read from memory, 4 px margin) and on
         screen, the game must be in front and no other window may cover it.
         """
+        if not self.point_at_ui(point, bounds, state):
+            return False
+        for press in range(2 if double else 1):
+            if press:
+                time.sleep(0.06)
+            self.button(True)
+            try:
+                time.sleep(0.045)
+            finally:
+                self.button(False)
+        return True
+
+    def point_at_ui(self, point, bounds, state):
+        """Move the cursor onto a UI window point; False (with a reason) if refused."""
         x, y = point
         left, top, width, height = bounds
         rw, rh = state["render"]
@@ -247,14 +261,20 @@ class Mouse:
         if not u.SetCursorPos(*screen):
             raise c.WinError(c.get_last_error())
         time.sleep(0.03)
-        for press in range(2 if double else 1):
-            if press:
+        return True
+
+    def wheel_ui(self, point, bounds, state, notches):
+        """Scroll a UI window: positive ``notches`` scroll down (toward later rows)."""
+        if not notches or not self.point_at_ui(point, bounds, state):
+            return False
+        step = INPUT(type=0)
+        step.mi.dwFlags = 0x0800  # MOUSEEVENTF_WHEEL
+        step.mi.mouseData = (-120 if notches > 0 else 120) & 0xFFFFFFFF
+        for index in range(abs(notches)):
+            if index:
                 time.sleep(0.06)
-            self.button(True)
-            try:
-                time.sleep(0.045)
-            finally:
-                self.button(False)
+            if u.SendInput(1, c.byref(step), c.sizeof(INPUT)) != 1:
+                raise c.WinError(c.get_last_error())
         return True
 
     def cancel_skill(self, state):

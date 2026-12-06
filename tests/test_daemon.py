@@ -21,6 +21,7 @@ class FakeEngine:
         self.last_state = {}
         self.input_guard = None
         self.closed = False
+        self.jobs = {}
         self.hunter = SimpleNamespace(
             skill_catalog=[
                 dict(id=2111, name="바람의 칼날", slot=3, level=5, kind="attack", target_mode=0),
@@ -175,6 +176,49 @@ class DaemonApiTests(unittest.TestCase):
             body = self.request("GET", "/hunt")[1]
         self.assertIn("monster_filter", body["settings"])
         self.assertIn("item_filter", body["settings"])
+
+    def test_start_is_queued_as_a_non_toggling_start(self):
+        self.d.connected = True
+        self.assertEqual(self.request("POST", "/command", {"cmd": "start", "value": "hunt"})[0], 200)
+        self.assertEqual(self.d.engine.commands.get_nowait(), ("start", "hunt"))
+        self.assertEqual(self.request("POST", "/command", {"cmd": "start", "value": "fish"})[0], 400)
+
+    def test_use_item_queues_a_job_that_can_be_polled(self):
+        self.assertEqual(self.request("POST", "/items/use", {"name": "500 겔더 쿠폰", "count": 3})[0], 409)
+        self.d.connected = True
+        status, body = self.request("POST", "/items/use", {"name": " 500 겔더 쿠폰 ", "count": 3})
+        self.assertEqual(status, 202)
+        cmd, spec = self.d.engine.commands.get_nowait()
+        self.assertEqual(cmd, "inventory_job")
+        self.assertEqual(
+            {k: spec[k] for k in ("kind", "tab", "name", "count")},
+            dict(kind="use", tab="use", name="500 겔더 쿠폰", count=3),
+        )
+        self.assertEqual(spec["id"], body["job"])
+        status, job = self.request("GET", f"/jobs/{body['job']}")
+        self.assertEqual((status, job["state"]), (200, "queued"))
+        self.d.engine.jobs[body["job"]] = dict(id=body["job"], state="done", used=3)
+        self.assertEqual(self.request("GET", f"/jobs/{body['job']}")[1]["used"], 3)
+        self.assertEqual(self.request("GET", "/jobs/nope")[0], 404)
+
+    def test_use_item_rejects_bad_requests(self):
+        self.d.connected = True
+        for body in (
+            {"name": "", "count": 1},
+            {"name": "쿠폰", "count": 0},
+            {"name": "쿠폰", "count": 101},
+            {"name": "쿠폰", "count": "many"},
+            {"name": "쿠폰", "tab": "bank"},
+        ):
+            self.assertEqual(self.request("POST", "/items/use", body)[0], 400, body)
+        self.assertTrue(self.d.engine.commands.empty())
+
+    def test_list_items_queues_a_list_job(self):
+        self.d.connected = True
+        status, body = self.request("POST", "/items/list", {"tab": "etc"})
+        self.assertEqual(status, 202)
+        cmd, spec = self.d.engine.commands.get_nowait()
+        self.assertEqual((cmd, spec["kind"], spec["tab"]), ("inventory_job", "list", "etc"))
 
     def test_shutdown_closes_guard_and_engine(self):
         self.assertEqual(self.request("POST", "/command", {"cmd": "shutdown"})[0], 200)

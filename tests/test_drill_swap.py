@@ -10,6 +10,7 @@ from trickster_helper.game.inventory import (
     DRILL_TAB,
     best_drill,
     read_inventory,
+    rows_to_show,
     slot_center,
 )
 from trickster_helper.win32.input import Mouse
@@ -38,6 +39,7 @@ def lay_out_inventory(
     path=(0x17C, 0x10C),
     size=(280, 358),
     shape=(7, 8),
+    scroll=0,
 ):
     """Inventory window as measured on the analyzed build (2026-12-06)."""
     m.u32(ROOT + 0x570, MANAGER)
@@ -52,6 +54,7 @@ def lay_out_inventory(
     m.u32(GRID, BASE + 0xA3178C)
     m.h16(GRID + 0x58, 6, 42, 266, 288)
     m.h16(GRID + 0x1E8, *shape, 36, 36)
+    m.h16(GRID + 0x1F6, scroll)
     m.u32(GRID + 0x1FC, list_ptr, 0, len(items))
     for i, (index, item_id, category, level, life) in enumerate(items):
         item = 0x400000 + i * 0x100
@@ -68,6 +71,36 @@ def lay_out_inventory(
 
 
 class InventoryParserTests(unittest.TestCase):
+    def test_scrolled_grid_shifts_visible_cells_and_click_points(self):
+        # Live 2026-12-06 (기타, 79 items, 12 rows): +0x1F6 is the first row
+        # shown; cell numbers stay absolute while scrolling.
+        m = FakeMemory()
+        lay_out_inventory(m, [(10, 8008, 6, 80, 400), (60, 8220, 6, 100, 9)], shape=(7, 12), scroll=2)
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertEqual(inv["scroll"], 2)
+        self.assertEqual([s["visible"] for s in inv["slots"]], [False, True])
+        # cell 60 = row 8, column 4; with two rows scrolled away it shows on row 6
+        self.assertEqual(slot_center(inv, 60), (147 + 6 + 4 * 36 + 18, 255 + 42 + 6 * 36 + 18))
+        self.assertEqual(rows_to_show(inv, 10), -1)
+        self.assertEqual(rows_to_show(inv, 60), 0)
+        self.assertEqual(rows_to_show(inv, 78), 2)  # row 11; rows 2-9 show
+
+    def test_impossible_scroll_value_is_rejected(self):
+        m = FakeMemory()
+        lay_out_inventory(m, [], shape=(7, 12), scroll=5)  # at most 12 - 8 = 4
+        with self.assertRaises(RuntimeError):
+            read_inventory(make_game(m), ROOT)
+
+    def test_visible_rows_come_from_the_grid_height_not_the_row_count(self):
+        # Live 2026-12-06: 기타 held 79 items and +0x1EA said 12 rows, but
+        # the grid shows 8 (288 px / 36). Cells 56+ are below the fold.
+        m = FakeMemory()
+        lay_out_inventory(m, [(10, 8008, 6, 80, 400), (60, 8220, 6, 100, 9)], shape=(7, 12))
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertEqual(inv["grid"][3], 8)
+        self.assertEqual(inv["total_rows"], 12)
+        self.assertEqual([s["visible"] for s in inv["slots"]], [True, False])
+
     def test_reads_window_rect_and_drill_slots(self):
         m = FakeMemory()
         lay_out_inventory(m, [(0, 8000, 6, 1, 50), (1, 8220, 6, 100, 800), (9, 8008, 6, 80, 400)])
@@ -130,7 +163,7 @@ class InventoryParserTests(unittest.TestCase):
         self.assertEqual(inv["rect"], (147, 255, 320, 430))
         self.assertEqual(slot_center(inv, 9), (147 + 6 + 1 * 36 + 18, 255 + 42 + 36 + 18))
         self.assertEqual([s["visible"] for s in inv["slots"]], [True, False])
-        self.assertEqual(best_drill(inv["slots"])["id"], 8008)  # 85 is past the 80 visible cells
+        self.assertEqual(best_drill(inv["slots"])["id"], 8220)  # off-screen, but the swap scrolls
 
     def test_wrong_vtable_or_grid_shape_is_rejected(self):
         m = FakeMemory()
@@ -157,9 +190,11 @@ class InventoryParserTests(unittest.TestCase):
             dict(index=1, category=6, level=80, life=10, kind="drill"),
             dict(index=2, category=6, level=80, life=300, kind="drill"),
             dict(index=3, category=10, level=120, life=5, kind="use"),
-            dict(index=60, category=6, level=200, life=5, kind="drill"),  # off-screen row
+            dict(index=60, category=6, level=200, life=5, kind="drill", visible=False),
         ]
-        self.assertEqual(best_drill(slots)["index"], 2)
+        # an off-screen drill is still the best: the swap scrolls to it
+        self.assertEqual(best_drill(slots)["index"], 60)
+        self.assertEqual(best_drill(slots[:4])["index"], 2)
         self.assertIsNone(best_drill(slots[:1]))
 
 
@@ -171,17 +206,28 @@ class FakeInventory:
         self.tab = "use"
         self.drills = drills  # (index, level, life)
         self.rect = (147, 255, 280, 358)
+        self.scroll = 0
 
     def snapshot(self):
+        first, last = self.scroll * 7, (self.scroll + 8) * 7
         slots = (
             [
-                dict(index=i, id=8000 + i, name=f"드릴{i}호", category=6, level=lv, life=life, kind="drill")
+                dict(
+                    index=i,
+                    id=8000 + i,
+                    name=f"드릴{i}호",
+                    category=6,
+                    level=lv,
+                    life=life,
+                    kind="drill",
+                    visible=first <= i < last,
+                )
                 for i, lv, life in self.drills
             ]
             if self.tab == "drill"
-            else [dict(index=0, id=2002, category=10, level=1, life=40, kind="use")]
+            else [dict(index=0, id=2002, category=10, level=1, life=40, kind="use", visible=True)]
         )
-        return dict(open=self.open, rect=self.rect, grid=(6, 42, 7, 8, 36), slots=slots)
+        return dict(open=self.open, rect=self.rect, grid=(6, 42, 7, 8, 36), scroll=self.scroll, slots=slots)
 
 
 class SwapMouse(test_drill_flow.Mouse):
@@ -196,6 +242,12 @@ class SwapMouse(test_drill_flow.Mouse):
         if key == 0x49:
             self.inventory.open = not self.inventory.open
 
+    def wheel_ui(self, point, bounds, state, notches):
+        self.wheels = getattr(self, "wheels", []) + [notches]
+        top = max((i for i, _, _ in self.inventory.drills), default=0) // 7
+        self.inventory.scroll = max(0, min(max(0, top - 7), self.inventory.scroll + notches))
+        return True
+
     def click_ui(self, point, bounds, state, *, double=False):
         self.ui_clicks.append((point, double))
         inv = self.inventory
@@ -204,7 +256,9 @@ class SwapMouse(test_drill_flow.Mouse):
             inv.tab = "drill"
         elif double:
             for index, _, life in inv.drills:
-                if point == slot_center(inv.snapshot(), index):
+                snap = inv.snapshot()
+                shown = any(s["index"] == index and s["visible"] for s in snap["slots"])
+                if shown and point == slot_center(snap, index):
                     self.state.update(equipped_drill=0x9000 + index, life=life, drill_swap_pending=True)
         return True
 
@@ -246,6 +300,13 @@ class SwapFlow(unittest.TestCase):
         self.assertTrue(e.running)
         self.assertNotIn("교체 대기", e.wait_reason)
         self.assertEqual(e.drill_swaps, 1)
+
+    def test_best_drill_below_the_visible_rows_is_scrolled_into_view(self):
+        e, s = self.make([(2, 1, 50), (64, 100, 800)])  # row 9 of 10
+        self.run_until(e, 10, 14)
+        self.assertEqual(e.mouse.wheels, [2])
+        self.assertEqual(s["equipped_drill"], 0x9000 + 64)
+        self.assertFalse(self.inv.open)
 
     def test_inventory_already_open_is_not_toggled_shut_first(self):
         e, s = self.make([(2, 100, 800)])

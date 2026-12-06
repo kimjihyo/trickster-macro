@@ -50,6 +50,14 @@ jobs:
           --name TricksterDaemon --paths src
           scripts/helper.pyw
 
+      # MCP server for Claude Code / Codex: a console exe (stdio) without
+      # admin rights; it only talks to the running daemon over localhost.
+      - name: Build MCP exe
+        run: >
+          pyinstaller --noconfirm --clean --onefile --console
+          --name TricksterMCP --paths src
+          scripts/trickster_mcp.py
+
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

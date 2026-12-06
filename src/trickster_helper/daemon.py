@@ -10,7 +10,11 @@ Endpoints
 - GET  /health            {ok, pid, version}
 - GET  /state             compact status for the client
 - GET  /events            Server-Sent Events: state / message / terrain / hunt
-- POST /command           {cmd, value}: activity (drill|hunt), pause, prepare, shutdown
+- POST /command           {cmd, value}: activity (drill|hunt; toggles), start (drill|hunt;
+                          never toggles off), pause, prepare, shutdown
+- POST /items/use         {name, count, tab?}: use an item from the inventory -> 202 {job}
+- POST /items/list        {tab?}: names and quantities of one inventory tab -> 202 {job}
+- GET  /jobs/<id>         progress / result of an inventory request
 - GET  /terrain           map preview (cells base64, route targets)
 - GET  /hunt, PUT /hunt   hunting settings and the skill list
 - GET  /logs?lines=N      recent helper log lines
@@ -35,8 +39,10 @@ from urllib.parse import parse_qs, urlparse
 
 from trickster_helper import __version__
 from trickster_helper.engine import Engine
+from trickster_helper.game.inventory import TABS
 from trickster_helper.hunt.settings import load_settings, policy, save_settings
 from trickster_helper.input_guard import InputGuard
+from trickster_helper.inventory_job import MAX_USES
 from trickster_helper.logs import log, setup, write_status
 from trickster_helper.paths import LOG_DIR, STATUS_FILE
 from trickster_helper.win32.process import find_game
@@ -242,10 +248,10 @@ class Daemon:
             return 200, {"ok": True}
         if not self.connected:
             return 409, {"error": "게임이 실행 중이 아닙니다."}
-        if cmd == "activity":
+        if cmd in ("activity", "start"):
             if value not in ACTIVITIES:
                 return 400, {"error": "알 수 없는 동작입니다."}
-            self.engine.commands.put(("activity", (value, None)))
+            self.engine.commands.put(("activity", (value, None)) if cmd == "activity" else ("start", value))
             return 200, {"ok": True}
         if cmd == "prepare":
             try:
@@ -257,6 +263,36 @@ class Daemon:
             self.engine.commands.put(("prepare", max(16, min(128, spacing // 16 * 16))))
             return 200, {"ok": True}
         return 400, {"error": "알 수 없는 명령입니다."}
+
+    def inventory_job(self, kind, body):
+        """Queue an inventory request (MCP / app); poll GET /jobs/<id>."""
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        tab = body.get("tab") or "use"
+        if tab not in TABS:
+            return 400, {"error": f"탭은 {', '.join(TABS)} 중 하나여야 합니다."}
+        spec = dict(kind=kind, tab=tab)
+        if kind == "use":
+            name = str(body.get("name") or "").strip()
+            try:
+                count = int(body.get("count", 1))
+            except TypeError, ValueError:
+                count = 0
+            if not name:
+                return 400, {"error": "아이템 이름이 필요합니다."}
+            if not 1 <= count <= MAX_USES:
+                return 400, {"error": f"개수는 1~{MAX_USES} 사이여야 합니다."}
+            spec.update(name=name[:64], count=count)
+        spec["id"] = secrets.token_hex(4)
+        self.engine.jobs[spec["id"]] = dict(spec, state="queued", used=0)
+        self.engine.commands.put(("inventory_job", spec))
+        return 202, {"job": spec["id"]}
+
+    def job(self, job_id):
+        status = self.engine.jobs.get(job_id)
+        if status is None:
+            return 404, {"error": "알 수 없는 작업입니다."}
+        return 200, dict(status)
 
     def hunt(self):
         catalog = list(self.engine.hunter.skill_catalog)
@@ -334,6 +370,8 @@ class Daemon:
                     return self.send_json(200 if terrain else 404, terrain or {"error": "지도 없음"})
                 if url.path == "/hunt":
                     return self.send_json(200, daemon.hunt())
+                if url.path.startswith("/jobs/"):
+                    return self.send_json(*daemon.job(url.path.removeprefix("/jobs/")))
                 if url.path == "/logs":
                     lines = int(parse_qs(url.query).get("lines", ["200"])[0])
                     return self.send_json(200, {"lines": tail_log(max(1, min(2000, lines)))})
@@ -354,9 +392,12 @@ class Daemon:
                     body = self.body()
                 except ValueError as exc:
                     return self.send_json(400, {"error": str(exc)})
-                if urlparse(self.path).path == "/command":
+                path = urlparse(self.path).path
+                if path == "/command":
                     status, out = daemon.command(body.get("cmd"), body.get("value"))
                     return self.send_json(status, out)
+                if path in ("/items/use", "/items/list"):
+                    return self.send_json(*daemon.inventory_job(path.removeprefix("/items/"), body))
                 return self.send_json(404, {"error": "not found"})
 
             def do_PUT(self):

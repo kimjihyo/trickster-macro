@@ -7,8 +7,9 @@ Measured on the analyzed client build (2026-12-06), read-only:
   closed its size and grid pointer can be stale (size off, grid garbage), so
   only the open bit is read then.
 - Window ``+0x58`` int16 (x, y, width, height) in render pixels (1024×768).
-- Item grid (vtable 0xA3178C) under the window: ``+0x58`` rect relative to
-  the window, ``+0x1E8`` int16 (columns, rows), ``+0x1EC`` int16 cell size.
+- Item grid (vtable 0xA3178C) under the window: ``+0x58`` int16 rect (x, y,
+  width, height) relative to the window, ``+0x1E8`` int16 (columns, total
+  rows of the tab), ``+0x1EC`` int16 cell size. Visible rows = height / cell.
   ``+0x1FC`` → records, ``+0x204`` count, for the selected tab. Where it hangs
   differs between sessions (live: window ``+0x17C → +0x10C`` once,
   ``+0x110 → +0x4E4`` later, with garbage at ``+0x17C``), so it is found by
@@ -31,16 +32,20 @@ GRID_VTABLE = 0xA3178C
 GEAR_VTABLE = 0x9CB56C  # drills and equipment
 USE_VTABLE = 0x9CB494  # consumables
 DRILL_CATEGORY = 6
-GRID_SHAPE = (7, 8, 36)  # columns, visible rows, cell px measured on one client
 GRID_PATHS = ((0x110, 0x4E4), (0x17C, 0x10C))  # seen live; tried before a scan
 SCAN_BYTES = 0x600
 SCAN_OBJECTS = 400
 MAX_SLOTS = 600
+SCROLL_ROW = 0x1F6
 grid_paths = {}  # window address -> path that led to its grid
 
 # Relative to the window origin, measured from a capture (±3 px).
 DRILL_TAB = (130, 32)
 USE_TAB = (62, 32)
+EQUIP_TAB = (96, 32)
+PET_TAB = (155, 32)
+ETC_TAB = (182, 32)
+TABS = {"use": USE_TAB, "equip": EQUIP_TAB, "drill": DRILL_TAB, "pet": PET_TAB, "etc": ETC_TAB}
 
 
 def read_inventory(game, root):
@@ -61,8 +66,17 @@ def read_inventory(game, root):
     grid = find_grid(game, window)
     if grid is None:
         raise RuntimeError("인벤토리 칸 구조 검증 실패")
-    gx, gy = struct.unpack("<2h", game.read(grid + 0x58, 4))
-    columns, rows, cell, _ = grid_shape(game, grid)
+    gx, gy, _, gh = struct.unpack("<4h", game.read(grid + 0x58, 8))
+    columns, total_rows, cell, _ = grid_shape(game, grid)
+    # +0x1EA counts every row of the tab (live: 12 rows for 79 items in 기타);
+    # what shows is the grid's height in cells (288 / 36 = 8 rows).
+    rows = max(1, min(total_rows, gh // cell))
+    # +0x1F6 int16: first row shown. One wheel notch moves one row; record
+    # cell numbers stay absolute (live: 0 -> 1 -> 2 -> 4 of 12 rows).
+    scroll = struct.unpack("<h", game.read(grid + SCROLL_ROW, 2))[0]
+    if not 0 <= scroll <= max(0, total_rows - rows):
+        raise RuntimeError("인벤토리 스크롤 값 검증 실패")
+    first, last = scroll * columns, (scroll + rows) * columns
     records, _, count = struct.unpack("<IIi", game.read(grid + 0x1FC, 12))
     if not 0 <= count <= MAX_SLOTS or (count and not records):
         raise RuntimeError("인벤토리 칸 목록 검증 실패")
@@ -95,13 +109,15 @@ def read_inventory(game, root):
                     else "use"
                     if vtable == USE_VTABLE
                     else "other",
-                    visible=index < columns * rows,
+                    visible=first <= index < last,
                 )
             )
     return dict(
         open=True,
         rect=(x, y, width, height),
         grid=(gx, gy, columns, rows, cell),
+        total_rows=total_rows,
+        scroll=scroll,
         slots=slots,
     )
 
@@ -174,16 +190,67 @@ def scan_for_grid(game, window, depth=3):
     return None
 
 
-def visible_index(index, shape=GRID_SHAPE):
-    columns, rows = shape[:2]
-    return 0 <= index < columns * rows
-
-
 def slot_center(inventory, index):
-    """Render-pixel centre of grid cell ``index`` (row-major)."""
+    """Render-pixel centre of grid cell ``index`` (row-major, scrolled)."""
     x, y = inventory["rect"][:2]
     gx, gy, columns, _, cell = inventory["grid"]
-    return (x + gx + (index % columns) * cell + cell // 2, y + gy + (index // columns) * cell + cell // 2)
+    row = index // columns - inventory.get("scroll", 0)
+    return (x + gx + (index % columns) * cell + cell // 2, y + gy + row * cell + cell // 2)
+
+
+def grid_center(inventory):
+    x, y = inventory["rect"][:2]
+    gx, gy, columns, rows, cell = inventory["grid"]
+    return (x + gx + columns * cell // 2, y + gy + rows * cell // 2)
+
+
+def rows_to_show(inventory, index):
+    """Wheel notches that bring cell ``index`` into view (0 when it shows)."""
+    _, _, columns, rows, _ = inventory["grid"]
+    scroll = inventory.get("scroll", 0)
+    row = index // columns
+    if row < scroll:
+        return row - scroll
+    if row >= scroll + rows:
+        return row - (scroll + rows - 1)
+    return 0
+
+
+def name_key(name):
+    return "".join((name or "").split())
+
+
+def named(slots, name):
+    """Slots whose item name equals ``name`` (spaces ignored), visible first."""
+    key = name_key(name)
+    found = [s for s in slots if key and name_key(s.get("name")) == key]
+    return sorted(found, key=lambda s: (not s.get("visible", True), s["index"]))
+
+
+def similar_names(slots, name, limit=8):
+    """Item names that contain the request or share most of its letters."""
+    key = name_key(name)
+    names = sorted({s.get("name") for s in slots if s.get("name")})
+    scored = []
+    for candidate in names:
+        other = name_key(candidate)
+        if key in other or other in key:
+            score = 2.0
+        else:
+            score = len(set(key) & set(other)) / max(1, len(set(key)))
+        if score >= 0.5:
+            scored.append((-score, candidate))
+    return [c for _, c in sorted(scored)[:limit]]
+
+
+def quantities(slots):
+    """[{name, quantity, slots}] per item name: stack sizes for consumables."""
+    out = {}
+    for s in slots:
+        row = out.setdefault(s.get("name") or f"#{s['id']}", dict(quantity=0, slots=0))
+        row["slots"] += 1
+        row["quantity"] += max(0, s["life"]) if s["kind"] == "use" else 1
+    return [dict(name=k, **v) for k, v in out.items()]
 
 
 def tab_point(inventory, tab=DRILL_TAB):
@@ -192,10 +259,9 @@ def tab_point(inventory, tab=DRILL_TAB):
 
 
 def best_drill(slots):
-    """Highest item level with durability left, then most durability."""
-    usable = [
-        s
-        for s in slots
-        if s["kind"] == "drill" and s["life"] > 0 and s.get("visible", visible_index(s["index"]))
-    ]
+    """Highest item level with durability left, then most durability.
+
+    Off-screen drills count too: the swap scrolls them into view.
+    """
+    usable = [s for s in slots if s["kind"] == "drill" and s["life"] > 0]
     return max(usable, key=lambda s: (s["level"], s["life"], -s["index"]), default=None)

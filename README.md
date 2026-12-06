@@ -13,6 +13,32 @@
 3. 게임에서 **ESC**를 누르면 자동 드릴 / 사냥이 종료됩니다. 채팅(Enter), 메뉴 키, HUD 클릭은 잠시 멈춤으로 처리합니다.
 4. 사냥에 쓸 스킬과 회복약 기준은 **자동사냥** 탭에서 정합니다.
 
+설치하면 바탕화면과 시작 메뉴에 **TricksterHelper** 바로가기가 생깁니다.
+
+## Claude Code · Codex에서 쓰기 (MCP)
+
+설치 파일에는 MCP 서버(`TricksterMCP.exe`)가 들어 있습니다. 한 번 등록해 두면 Claude Code나 Codex에서 말로 조작할 수 있습니다.
+
+> 자동사냥 시작해줘 · 자동드릴 시작해줘 · 멈춰 · 지금 상태 알려줘 · 인벤토리에서 500 겔더 쿠폰 3개 먹어줘 · 기타 탭에 뭐 있어?
+
+MCP 서버는 실행 중인 TricksterHelper 앱에 요청을 전달할 뿐입니다. 그래서 **앱을 켜고 게임에 연결된 상태**여야 합니다(관리자 권한이 필요 없습니다). 아이템을 쓰거나 사냥을 시작하면 게임 창이 앞으로 나옵니다. 그동안 직접 클릭하거나 ESC를 누르면 하던 작업을 멈춥니다.
+
+**Claude Code** (PowerShell, 모든 폴더에서 쓰도록 `--scope user`):
+```powershell
+claude mcp add trickster --scope user -- "$env:LOCALAPPDATA\Programs\trickster-helper-client\resources\TricksterMCP.exe"
+```
+등록됐는지는 `claude mcp list`나, Claude Code 안에서 `/mcp`로 확인합니다.
+
+**Codex**: `%USERPROFILE%\.codex\config.toml`에 다음을 추가합니다. `<사용자>`는 Windows 사용자 폴더 이름으로 바꿉니다.
+```toml
+[mcp_servers.trickster]
+command = 'C:\Users\<사용자>\AppData\Local\Programs\trickster-helper-client\resources\TricksterMCP.exe'
+```
+
+**업데이트할 때**: 설치 경로가 바뀌지 않으므로 다시 등록할 필요가 없습니다. 앱은 업데이트를 설치하기 직전에 실행 중인 MCP 서버를 끕니다. 업데이트가 끝나면 Claude Code에서는 `/mcp`로 다시 연결하거나 새 세션을 열고, Codex는 세션을 다시 시작하세요.
+
+쓸 수 있는 도구는 `status`, `start_hunt`, `start_drill`, `stop`, `list_items`, `use_item`입니다. 자세한 내용은 [docs/mcp.md](docs/mcp.md)에 있습니다.
+
 ## 문제 신고
 
 **로그** 탭의 **로그 다운로드**로 받은 zip 파일을 보내 주세요(`%LOCALAPPDATA%\TricksterHelper\logs` 전체가 들어 있습니다).

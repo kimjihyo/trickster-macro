@@ -30,6 +30,7 @@ from trickster_helper.drill.workflow import (
 from trickster_helper.game.actors import monsters
 from trickster_helper.game.client import PET_KIND, Game
 from trickster_helper.hunt.hunter import Hunter
+from trickster_helper.inventory_job import InventoryJob
 from trickster_helper.logs import append_jsonl, log, write_status
 from trickster_helper.loot import (
     DropTracker,
@@ -120,6 +121,8 @@ class Engine:
         self.defense = DrillDefense(self)
         self.drill_health = DrillHealth()
         self.drill_swap = DrillSwap(self)
+        self.job = None  # InventoryJob from the app or MCP; pauses the activity
+        self.jobs = {}  # job id -> status dict (the last few)
 
     @property
     def drill_swaps(self):
@@ -1022,8 +1025,61 @@ class Engine:
             return
         self.toggle(trial)
 
+    def begin_job(self, spec):
+        """Start an inventory job (list a tab / use an item) between ticks."""
+        job_id = spec["id"]
+
+        def refuse(reason):
+            self.jobs[job_id] = dict(id=job_id, kind=spec.get("kind"), state="failed", reason=reason, used=0)
+
+        if self.job is not None and self.job.active:
+            return refuse("다른 인벤토리 작업이 진행 중입니다.")
+        if self.drill_swap.active:
+            return refuse("드릴 교체 중입니다. 잠시 뒤 다시 요청하세요.")
+        job = InventoryJob(
+            self,
+            job_id,
+            spec["kind"],
+            tab=spec.get("tab", "use"),
+            name=spec.get("name"),
+            count=spec.get("count", 0),
+        )
+        self.jobs[job_id] = job.status
+        for old in list(self.jobs)[:-20]:
+            del self.jobs[old]
+        if not self.focus_game():
+            job.finish("게임 창을 앞으로 가져오지 못했습니다. 게임 창을 클릭한 뒤 다시 요청하세요.")
+            return None
+        job.start(self.game.state(), time.monotonic())
+        self.job = job
+        self.notify(
+            "인벤토리 작업 중 · " + (f"{job.name} {job.count}개 사용" if job.kind == "use" else "목록 읽기")
+        )
+        return None
+
+    def tick_job(self, state, now=None):
+        job = self.job
+        if not self.mouse.foreground():
+            job.finish("게임 창이 앞에 없어 중단했습니다.")
+        else:
+            job.tick(state, time.monotonic() if now is None else now)
+        if not job.active:
+            self.job = None
+            if self.running:
+                self.notify("인벤토리 작업 끝 · 하던 일을 이어서 합니다")
+
     def handle_command(self, cmd, value):
-        if cmd == "prepare":
+        if self.job is not None and cmd in ("pause", "stop", "manual_pause", "emergency"):
+            self.job.cancel(f"사용자 입력으로 중단 · {value or cmd}")
+        if cmd == "inventory_job":
+            self.begin_job(value)
+        elif cmd == "start":
+            # Idempotent start for MCP: "activity" toggles a running mode off.
+            if self.running and self.mode == value:
+                self.notify(f"이미 자동 {'드릴' if value == 'drill' else '사냥'} 중입니다.")
+            else:
+                self.start_activity(value, None)
+        elif cmd == "prepare":
             self.wait_or_pause("지형 읽는 중")
             self.world = None
             self.route_spacing = value
@@ -1150,6 +1206,7 @@ class Engine:
             "drill_health_events": list(self.drill_health.events),
             "drill_health_error": self.drill_health.error,
             "drill_wait_reason": self.wait_reason,
+            "inventory_job": dict(self.job.status) if self.job is not None else None,
             "drill_swap": dict(
                 stage=self.drill_swap.stage, swaps=self.drill_swap.swaps, last=self.drill_swap.last
             ),
@@ -1204,7 +1261,10 @@ class Engine:
                         break
                     self.mouse.flush_releases()
                     state = self.game.state()
-                    if self.running:
+                    if self.job is not None:
+                        self.last_state = state
+                        self.tick_job(state)
+                    elif self.running:
                         self.tick(state)
                     else:
                         self.last_state = state

@@ -1,0 +1,215 @@
+"""MCP server: JSON-RPC over stdio, tools mapped onto the daemon's HTTP API."""
+
+import io
+import json
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
+from test_daemon import FakeEngine, FakeGuard
+from trickster_helper import daemon as d
+from trickster_helper import mcp_server as m
+
+
+class FakeDaemon:
+    def __init__(self, states=None, jobs=None):
+        self.calls = []
+        self.states = list(states or [dict(connected=True, running=False, mode="hunt", message="대기")])
+        self.jobs = list(jobs or [])
+
+    def request(self, method, path, body=None, timeout=5):
+        self.calls.append((method, path, body))
+        if path == "/state":
+            return self.states.pop(0) if len(self.states) > 1 else self.states[0]
+        if path.startswith("/items/"):
+            return {"job": "j1"}
+        if path.startswith("/jobs/"):
+            return self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
+        return {"ok": True}
+
+
+def server(daemon):
+    clock = [0.0]
+
+    def sleep(seconds):
+        clock[0] += seconds
+
+    return m.Server(daemon, sleep=sleep, clock=lambda: clock[0])
+
+
+def rpc(srv, *messages):
+    out = io.BytesIO()
+    srv.serve(io.BytesIO(b"".join(json.dumps(x).encode() + b"\n" for x in messages)), out)
+    return [json.loads(line) for line in out.getvalue().splitlines()]
+
+
+def call(srv, name, arguments=None):
+    reply = rpc(
+        srv,
+        {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {"name": name, "arguments": arguments or {}},
+        },
+    )[0]
+    result = reply["result"]
+    return json.loads(result["content"][0]["text"]) if not result["isError"] else result["content"][0][
+        "text"
+    ], result["isError"]
+
+
+class ProtocolTests(unittest.TestCase):
+    def test_initialize_list_and_notifications(self):
+        replies = rpc(
+            server(FakeDaemon()),
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "2025-03-26"}},
+            {"jsonrpc": "2.0", "method": "notifications/initialized"},
+            {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
+            {"jsonrpc": "2.0", "id": 3, "method": "ping"},
+            {"jsonrpc": "2.0", "id": 4, "method": "resources/list"},
+        )
+        self.assertEqual([r["id"] for r in replies], [1, 2, 3, 4])  # no reply to the notification
+        self.assertEqual(replies[0]["result"]["protocolVersion"], "2025-03-26")
+        self.assertIn("tools", replies[0]["result"]["capabilities"])
+        names = [t["name"] for t in replies[1]["result"]["tools"]]
+        self.assertEqual(names, ["status", "start_hunt", "start_drill", "stop", "list_items", "use_item"])
+        self.assertEqual(replies[3]["error"]["code"], -32601)
+
+    def test_unknown_protocol_version_gets_the_newest_known(self):
+        reply = rpc(
+            server(FakeDaemon()),
+            {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"protocolVersion": "1999-01-01"}},
+        )[0]
+        self.assertEqual(reply["result"]["protocolVersion"], m.PROTOCOLS[0])
+
+    def test_bad_json_is_a_parse_error_and_the_server_keeps_going(self):
+        out = io.BytesIO()
+        server(FakeDaemon()).serve(
+            io.BytesIO(
+                b"{oops\n" + json.dumps({"jsonrpc": "2.0", "id": 9, "method": "ping"}).encode() + b"\n"
+            ),
+            out,
+        )
+        lines = [json.loads(x) for x in out.getvalue().splitlines()]
+        self.assertEqual(lines[0]["error"]["code"], -32700)
+        self.assertEqual(lines[1]["id"], 9)
+
+    def test_korean_text_is_sent_as_utf8(self):
+        out = io.BytesIO()
+        server(FakeDaemon()).serve(
+            io.BytesIO(json.dumps({"jsonrpc": "2.0", "id": 1, "method": "tools/list"}).encode() + b"\n"), out
+        )
+        self.assertIn("자동사냥".encode(), out.getvalue())
+
+
+class ToolTests(unittest.TestCase):
+    def test_start_hunt_sends_a_non_toggling_start_and_waits_until_running(self):
+        daemon = FakeDaemon(
+            states=[dict(running=False, mode="hunt"), dict(running=True, mode="hunt", message="사냥 중")]
+        )
+        result, error = call(server(daemon), "start_hunt")
+        self.assertFalse(error)
+        self.assertEqual(result, {"started": True, "mode": "hunt", "message": "사냥 중"})
+        self.assertEqual(daemon.calls[0], ("POST", "/command", {"cmd": "start", "value": "hunt"}))
+
+    def test_start_that_never_runs_reports_the_daemon_message(self):
+        daemon = FakeDaemon(
+            states=[dict(running=False, mode="drill", message="게임 창을 앞으로 가져오지 못했습니다.")]
+        )
+        result, _ = call(server(daemon), "start_drill")
+        self.assertFalse(result["started"])
+        self.assertIn("게임 창", result["message"])
+
+    def test_stop_pauses(self):
+        daemon = FakeDaemon()
+        call(server(daemon), "stop")
+        self.assertEqual(daemon.calls, [("POST", "/command", {"cmd": "pause"})])
+
+    def test_use_item_waits_for_the_job_and_returns_what_was_used(self):
+        daemon = FakeDaemon(
+            jobs=[
+                dict(state="queued"),
+                dict(state="running", used=1),
+                dict(state="done", name="500 겔더 쿠폰", requested=3, used=3, remaining=78),
+            ]
+        )
+        result, error = call(server(daemon), "use_item", {"name": "500 겔더 쿠폰", "count": 3})
+        self.assertFalse(error)
+        self.assertEqual(result, dict(state="done", name="500 겔더 쿠폰", requested=3, used=3, remaining=78))
+        self.assertEqual(
+            daemon.calls[0], ("POST", "/items/use", {"name": "500 겔더 쿠폰", "count": 3, "tab": "use"})
+        )
+
+    def test_failed_use_is_an_error_result_with_candidates(self):
+        daemon = FakeDaemon(
+            jobs=[dict(state="failed", used=0, reason="없습니다", candidates=["500 겔더 쿠폰"])]
+        )
+        result, error = call(server(daemon), "use_item", {"name": "겔더 쿠폰"})
+        self.assertTrue(error)
+        self.assertIn("500 겔더 쿠폰", result)
+
+    def test_status_drops_the_route(self):
+        daemon = FakeDaemon(
+            states=[
+                dict(
+                    connected=True,
+                    running=True,
+                    mode="hunt",
+                    hunt=dict(kills=3, route=[[1, 2]]),
+                    position=[1, 2],
+                )
+            ]
+        )
+        result, _ = call(server(daemon), "status")
+        self.assertEqual(result["hunt"], {"kills": 3})
+        self.assertNotIn("position", result)
+
+    def test_unknown_tool_and_bad_arguments_are_errors(self):
+        srv = server(FakeDaemon())
+        self.assertTrue(call(srv, "click", {"x": 1})[1])
+        self.assertTrue(call(srv, "use_item", {"name": "a", "colour": "red"})[1])
+
+    def test_daemon_not_running_says_so(self):
+        srv = m.Server(m.Daemon(Path(tempfile.mkdtemp()) / "daemon.json"))
+        text, error = call(srv, "status")
+        self.assertTrue(error)
+        self.assertIn("실행 중이 아닙니다", text)
+
+
+class AgainstTheRealDaemonTests(unittest.TestCase):
+    """The MCP client speaks the daemon's actual HTTP API (fake engine)."""
+
+    def setUp(self):
+        self.d = d.Daemon(port=0, engine_factory=FakeEngine, guard_factory=FakeGuard)
+        threading.Thread(target=self.d.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.d.server.shutdown)
+        info = Path(tempfile.mkdtemp()) / "daemon.json"
+        info.write_text(json.dumps({"port": self.d.port, "token": self.d.token}), encoding="utf-8")
+        self.client = m.Daemon(info)
+
+    def test_use_item_round_trip(self):
+        self.d.connected = True
+        engine = self.d.engine
+
+        def finish(_seconds):
+            cmd, spec = engine.commands.get_nowait()
+            engine.jobs[spec["id"]] = dict(
+                id=spec["id"], state="done", name=spec["name"], requested=spec["count"], used=spec["count"]
+            )
+
+        srv = m.Server(self.client, sleep=finish)
+        result, error = call(srv, "use_item", {"name": "500 겔더 쿠폰", "count": 2})
+        self.assertFalse(error)
+        self.assertEqual((result["state"], result["used"]), ("done", 2))
+
+    def test_errors_from_the_daemon_reach_the_caller(self):
+        text, error = call(m.Server(self.client), "use_item", {"name": "500 겔더 쿠폰"})
+        self.assertTrue(error)
+        self.assertIn("게임이 실행 중이 아닙니다", text)
+
+
+if __name__ == "__main__":
+    unittest.main()
