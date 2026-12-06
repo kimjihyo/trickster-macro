@@ -167,24 +167,6 @@ button {
   color: var(--text);
 }
 
-.banner {
-  margin: 0 20px 10px;
-  padding: 12px 16px;
-  border-radius: 14px;
-  background: var(--surface);
-  color: var(--text-2);
-  font-size: 14px;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.banner .dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--orange);
-  flex: none;
-}
 
 /* Bottom sheet modal (Toss confirm sheet). */
 .scrim {
@@ -210,6 +192,21 @@ button {
   font-weight: 700;
   line-height: 1.35;
   word-break: keep-all;
+}
+/* Global loader while connecting to the daemon. */
+.loader {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: grid;
+  place-items: center;
+  background: rgba(0, 0, 0, 0.6);
+  animation: fade 0.2s ease-out;
+}
+.loader .spinner {
+  width: 36px;
+  height: 36px;
+  border-width: 3px;
 }
 .sheet p {
   margin: 10px 0 26px;
