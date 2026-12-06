@@ -20,7 +20,9 @@
 | 몬스터, 아이템 | `monsters`, `Game.ground_items` | 위 테이블을 vtable/kind로 거름 |
 | NPC, 펫, 다른 플레이어 | `Game.other_actors` (`other_characters`는 펫을 뺀 발 위치) | kind 3/9/11을 뺀 나머지 전부 |
 | HP/MP, 퀵슬롯 | `game/player.py` | `actor+0x1C4`, `root+0x570 → +0x1BEC` |
-| 스킬, 버프 | `game/skills.py` | `actor+0x6680`, `actor+0x404` |
+| 스킬, 버프 | `game/skills.py` | `actor+0x6680`, `actor+0x404`. 스킬 이름은 스킬 정보 표에서 읽습니다. 한 번 읽은 이름은 기억해 두고, 끝내 못 읽으면 번호 대신 "이름을 읽지 못한 스킬"로 보여 줍니다. |
+| 맵 이름 | `game/names.py` `map_name` | `base+0xC988F4` → 맵 번호 순서의 0x190바이트 배열. 칸의 `+4`는 맵 번호(일치해야 씀), `+0x14`는 이름(CP949, 0x40바이트). 2026-12-06 실측: 맵 804개, 4 = 고스트블루 입구, 27 = 고스트블루 필드1 - 북부 |
+| 아이템 이름 | `game/names.py` `item_name` | 아이템 `+0x24` 템플릿의 `+0x14` 이름 포인터(CP949). 템플릿 `+0x0` 번호, `+0xC` 분류, `+0x50` 레벨. 번호→템플릿 해시 표는 `base+0xC97FE8+0x43E0`(스킬 표와 같은 구조, 2026-12-06 기준 44,077개) |
 | 인벤토리 창, 칸, 아이템 레벨 | `game/inventory.py` `read_inventory` | `root+0x570 → +0x1BFC → +0x4C8` → [drill-swap](drill-swap.md) |
 | 크레이지 보너스 | `Game.crazy_status` | `root+0x570 → +0x1C98` |
 

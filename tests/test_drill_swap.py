@@ -25,6 +25,9 @@ ROOT, MANAGER, HOLDER, WINDOW, TABS, GRID, LIST = (
 )
 
 
+ITEM_NAMES = {8000: "증정용 기본드릴", 8008: "카오스 드릴", 8220: "그랜드 드릴"}
+
+
 def lay_out_inventory(m, items, *, visible=True, origin=(147, 255), list_ptr=LIST):
     """Inventory window as measured on the analyzed build (2026-12-06)."""
     m.u32(ROOT + 0x570, MANAGER)
@@ -48,6 +51,8 @@ def lay_out_inventory(m, items, *, visible=True, origin=(147, 255), list_ptr=LIS
         m.u32(item + 0x24, param)
         m.i32(item + 0x28, life)
         m.i32(param, item_id, 0, 0, category)
+        m.u32(param + 0x14, param + 0x80)
+        m.put(param + 0x80, ITEM_NAMES.get(item_id, "").encode("cp949") + bytes(0x80))
         m.i32(param + 0x50, level)
 
 
@@ -62,6 +67,7 @@ class InventoryParserTests(unittest.TestCase):
             [(s["index"], s["id"], s["category"], s["level"], s["life"]) for s in inv["slots"]],
             [(0, 8000, 6, 1, 50), (1, 8220, 6, 100, 800), (9, 8008, 6, 80, 400)],
         )
+        self.assertEqual([s["name"] for s in inv["slots"]], ["증정용 기본드릴", "그랜드 드릴", "카오스 드릴"])
         # cell 9 = row 1, column 2 of the 7-wide grid
         self.assertEqual(slot_center(inv, 9), (147 + 6 + 2 * 36 + 18, 255 + 42 + 36 + 18))
 
@@ -131,7 +137,7 @@ class FakeInventory:
     def snapshot(self):
         slots = (
             [
-                dict(index=i, id=8000 + i, category=6, level=lv, life=life, kind="drill")
+                dict(index=i, id=8000 + i, name=f"드릴{i}호", category=6, level=lv, life=life, kind="drill")
                 for i, lv, life in self.drills
             ]
             if self.tab == "drill"
@@ -186,7 +192,13 @@ class SwapFlow(unittest.TestCase):
 
     def test_empty_drill_is_replaced_with_highest_level_and_inventory_closed(self):
         e, s = self.make([(0, 1, 50), (3, 100, 800), (5, 80, 400)])
-        self.run_until(e, 10, 14)
+        with self.assertLogs("trickster_helper", "INFO") as captured:
+            self.run_until(e, 10, 14)
+        done = [line for line in captured.output if "드릴 교체 완료" in line]
+        self.assertEqual(len(done), 1)
+        self.assertIn("드릴3호", done[0])  # the drill's name, not its id
+        self.assertNotIn("8003", done[0])
+        self.assertEqual(e.drill_swap.last["name"], "드릴3호")
         self.assertEqual(e.mouse.keys[:2], [0x49, 0x49])  # open, then close
         x, y = 147, 255
         self.assertEqual(e.mouse.ui_clicks[0], ((x + 130, y + 32), False))

@@ -177,7 +177,7 @@ export function MapTab({ view, terrain }) {
 
   return (
     <>
-      <Hero title={view?.map != null ? `맵 ${view.map}` : "미니맵"} />
+      <Hero title={view?.map_name || "미니맵"} />
       <div className="map">
         <canvas ref={canvasRef} style={terrain ? undefined : { display: "none" }} />
         {!terrain && <div className="empty">아직 읽은 지도가 없어요</div>}

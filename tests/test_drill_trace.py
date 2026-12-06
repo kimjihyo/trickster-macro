@@ -63,6 +63,23 @@ class DrillTraceTests(unittest.TestCase):
         self.assertEqual(clicks[0]["point"], e.pending["point"])
         self.assertIn("drill_mode", clicks[0])
 
+    def test_status_report_names_the_map_and_reads_it_once(self):
+        e, s = self.make()
+        reads = []
+
+        def map_name(index):
+            reads.append(index)
+            if len(reads) == 1:
+                raise OSError("맵 정보 읽기 실패")
+            return {4: "고스트블루 입구"}.get(index)
+
+        e.game.map_name = map_name
+        s["map_index"] = 4
+        self.assertIsNone(e.status_report(s)["map_name"])  # failed read: try again later
+        self.assertEqual(e.status_report(s)["map_name"], "고스트블루 입구")
+        self.assertEqual(e.status_report(s)["map_name"], "고스트블루 입구")
+        self.assertEqual(reads, [4, 4])
+
     def test_status_report_exposes_the_counter(self):
         e, s = self.make()
         self.case.tick(e, 10)

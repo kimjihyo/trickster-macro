@@ -14,6 +14,7 @@ from unittest.mock import patch
 
 import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
 import trickster_helper.engine as macro
+import trickster_helper.game.names as game_names
 import trickster_helper.game.skills as game_skills
 import trickster_helper.hunt.hunter as hunt
 import trickster_helper.hunt.settings as skills
@@ -610,11 +611,75 @@ class SkillBookTests(unittest.TestCase):
         self.assertEqual(book.metadata(1004)["name"], "불굴의 투지")  # served from cache
 
     def test_unknown_skill_metadata_falls_back(self):
+        # Never show the raw id as a name.
         book, _ = self.book()
         self.assertEqual(
             book.metadata(9999),
-            {"id": 9999, "name": "스킬 9999", "description": "", "kind": "unknown", "category": 0},
+            {
+                "id": 9999,
+                "name": "이름을 읽지 못한 스킬",
+                "description": "",
+                "kind": "unknown",
+                "category": 0,
+            },
         )
+
+    def test_skill_name_read_once_survives_a_failed_read(self):
+        book, actor = self.book()
+        book.catalog(dict(actor=actor), [dict(skill=1004, slot=1)])
+        later, _ = self.book()
+        with patch.object(later, "metadata", side_effect=ValueError("스킬 ID 검증 실패")):
+            result = later.catalog(dict(actor=actor), [dict(skill=1004, slot=1)])
+        self.assertEqual([(r["id"], r["name"]) for r in result], [(1004, "불굴의 투지")])
+        with patch.object(later, "metadata", side_effect=ValueError("스킬 ID 검증 실패")):
+            result = later.catalog(dict(actor=actor), [dict(skill=7777, slot=2)])
+        self.assertEqual({r["id"]: r["name"] for r in result}[7777], "이름을 읽지 못한 스킬")
+
+
+class GameNameTests(unittest.TestCase):
+    """Map and item names as the client shows them (live 2026-12-06)."""
+
+    MAPS = 0x600000
+
+    def map_memory(self):
+        m = FakeMemory()
+        m.u32(BASE + 0xC988F4, self.MAPS)
+        for index, name in (
+            (4, "고스트블루 입구"),
+            (27, "고스트블루 필드1 - 북부"),
+            (43, "고스트블루 타운 - 아쿠아리스"),
+        ):
+            record = bytearray(0x190)
+            struct.pack_into("<I", record, 4, index)
+            text = name.encode("cp949")
+            record[0x14 : 0x14 + len(text)] = text
+            m.put(self.MAPS + index * 0x190, record)
+        m.put(self.MAPS + 5 * 0x190, bytes(0x60))  # empty slot
+        return m
+
+    def test_map_name_by_index(self):
+        game = make_game(self.map_memory())
+        self.assertEqual(game_names.map_name(game, 4), "고스트블루 입구")
+        self.assertEqual(game_names.map_name(game, 27), "고스트블루 필드1 - 북부")
+        self.assertEqual(game_names.map_name(game, 43), "고스트블루 타운 - 아쿠아리스")
+
+    def test_map_name_rejects_wrong_record_or_missing_table(self):
+        game = make_game(self.map_memory())
+        self.assertIsNone(game_names.map_name(game, 5))  # record number does not match
+        self.assertIsNone(game_names.map_name(game, 0))
+        self.assertIsNone(game_names.map_name(game, -1))
+        m = self.map_memory()
+        m.u32(BASE + 0xC988F4, 0)
+        self.assertIsNone(game_names.map_name(make_game(m), 4))
+
+    def test_item_name_from_template(self):
+        m = FakeMemory()
+        m.u32(0x700000, 8008)
+        m.u32(0x700000 + 0x14, 0x710000)
+        m.put(0x710000, "카오스 드릴".encode("cp949") + bytes(0x80))
+        game = make_game(m)
+        self.assertEqual(game_names.item_name(game, 0x700000), "카오스 드릴")
+        self.assertEqual(game_names.item_name(game, 0), "")
 
 
 class SettingsPersistenceTests(unittest.TestCase):

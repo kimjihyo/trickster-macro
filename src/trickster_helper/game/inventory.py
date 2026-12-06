@@ -18,6 +18,8 @@ Measured on the analyzed client build (2026-12-06), read-only:
 
 import struct
 
+from trickster_helper.game.names import item_name
+
 WINDOW_VTABLE = 0xA61BA4
 HOLDER_VTABLE = 0xA0A86C
 GRID_VTABLE = 0xA3178C
@@ -68,11 +70,16 @@ def read_inventory(game, root):
             life = struct.unpack("<i", game.read(item + 0x28, 4))[0]
             item_id, category = struct.unpack("<I8xi", game.read(param, 0x10)) if param else (0, -1)
             level = struct.unpack("<i", game.read(param + 0x50, 4))[0] if param else 0
+            try:
+                name = item_name(game, param)
+            except OSError:
+                name = ""
             slots.append(
                 dict(
                     index=index,
                     item=item,
                     id=item_id,
+                    name=name,
                     category=category,
                     level=level,
                     life=life,

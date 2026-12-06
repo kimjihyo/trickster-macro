@@ -97,6 +97,7 @@ class Engine:
         self.mode = "hunt"
         self.hunter = Hunter(self)
         self.drill_defense = self.hunter.settings.get("drill_defense", True)
+        self.map_names = {}  # map number -> name, from the client's map table
         self.input_guard = None
         self.drop_tracker = DropTracker()
         self.loot_skipped = 0
@@ -1080,7 +1081,9 @@ class Engine:
         except (OSError, ValueError, RuntimeError, struct.error) as exc:
             log.info("맵 변경 감지 · 지형 읽기 재시도 (%s)", exc)
             return
-        log.info("맵 변경 감지 · 지도 미리보기 갱신 (맵 %s)", state["map_index"])
+        log.info(
+            "맵 변경 감지 · 지도 미리보기 갱신 (%s)", self.map_name(state["map_index"]) or "맵 이름 확인 중"
+        )
 
     def terrain_fits(self, state):
         """False when the player stands outside the loaded grid (stale map)."""
@@ -1107,6 +1110,21 @@ class Engine:
         self.attach_mouse(hwnd)
         self.world = None
         return True
+
+    def map_name(self, index):
+        """The map's name as the client shows it; read once per map."""
+        if index in self.map_names:
+            return self.map_names[index]
+        reader = getattr(self.game, "map_name", None)
+        if index is None or reader is None:
+            return None
+        try:
+            name = reader(index)
+        except OSError, ValueError, struct.error:
+            return None  # retried on the next report
+        if name:
+            self.map_names[index] = name
+        return name
 
     def status_report(self, state):
         guard = self.input_guard
@@ -1156,6 +1174,7 @@ class Engine:
             "pid": os.getpid(),
             "time": time.time(),
             **state,
+            "map_name": self.map_name(state.get("map_index")),
         }
 
     def run(self):
