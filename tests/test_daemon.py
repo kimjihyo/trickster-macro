@@ -1,0 +1,159 @@
+"""The daemon's HTTP API: auth, commands, status view, hunt settings, events."""
+
+import http.client
+import json
+import queue
+import threading
+import unittest
+from types import SimpleNamespace
+from unittest.mock import patch
+
+import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
+from trickster_helper import daemon as d
+
+
+class FakeEngine:
+    def __init__(self, events):
+        self.events = events
+        self.commands = queue.Queue()
+        self.running = False
+        self.route_spacing = 32
+        self.last_state = {}
+        self.input_guard = None
+        self.closed = False
+        self.hunter = SimpleNamespace(
+            skill_catalog=[
+                dict(id=2111, name="바람의 칼날", slot=3, level=5, kind="attack", target_mode=0),
+                dict(id=900, name="패시브", slot=4, level=1, kind="passive", target_mode=0),
+            ]
+        )
+
+
+class FakeGuard:
+    def __init__(self, **kw):
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
+class DaemonApiTests(unittest.TestCase):
+    def setUp(self):
+        self.d = d.Daemon(port=0, engine_factory=FakeEngine, guard_factory=FakeGuard)
+        self.thread = threading.Thread(target=self.d.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.d.server.shutdown)
+
+    def request(self, method, path, body=None, token=True):
+        conn = http.client.HTTPConnection("127.0.0.1", self.d.port, timeout=5)
+        headers = {"X-Token": self.d.token} if token else {}
+        data = json.dumps(body).encode() if body is not None else None
+        if data:
+            headers["Content-Type"] = "application/json"
+        conn.request(method, path, data, headers)
+        res = conn.getresponse()
+        raw = res.read()
+        conn.close()
+        return res.status, (
+            json.loads(raw) if res.getheader("Content-Type", "").startswith("application/json") else raw
+        )
+
+    def test_health_is_open_but_everything_else_needs_the_token(self):
+        self.assertEqual(self.request("GET", "/health", token=False)[0], 200)
+        self.assertEqual(self.request("GET", "/state", token=False)[0], 401)
+        self.assertEqual(self.request("POST", "/command", {"cmd": "pause"}, token=False)[0], 401)
+        self.assertTrue(self.d.engine.commands.empty())
+
+    def test_activity_needs_a_connected_game_and_a_known_mode(self):
+        self.assertEqual(self.request("POST", "/command", {"cmd": "activity", "value": "drill"})[0], 409)
+        self.d.connected = True
+        self.assertEqual(self.request("POST", "/command", {"cmd": "activity", "value": "fish"})[0], 400)
+        self.assertEqual(self.request("POST", "/command", {"cmd": "activity", "value": "drill"})[0], 200)
+        self.assertEqual(self.d.engine.commands.get_nowait(), ("activity", ("drill", None)))
+
+    def test_prepare_clamps_spacing_and_is_refused_while_running(self):
+        self.d.connected = True
+        self.request("POST", "/command", {"cmd": "prepare", "value": 999})
+        self.assertEqual(self.d.engine.commands.get_nowait(), ("prepare", 128))
+        self.d.engine.running = True
+        self.assertEqual(self.request("POST", "/command", {"cmd": "prepare", "value": 32})[0], 409)
+
+    def test_state_view_is_compact(self):
+        self.d.handle_event(
+            "state",
+            dict(
+                running=True,
+                mode="drill",
+                surveyed_sites=5,
+                target_count=100,
+                life=395,
+                drill_swap=dict(swaps=1),
+                pickups=2,
+                position=(1, 2),
+                health=dict(hp=10, max_hp=20, mp=5, max_mp=9),
+                hunt_route=[dict(position=(3, 4))],
+                stop_history=[1, 2, 3],
+            ),
+        )
+        status, body = self.request("GET", "/state")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["drill"]["surveyed"], 5)
+        self.assertEqual(body["drill"]["life"], 395)
+        self.assertEqual(body["drill"]["swaps"], 1)
+        self.assertEqual(body["drill"]["spacing"], 32)
+        self.assertEqual(body["health"]["max_mp"], 9)
+        self.assertEqual(body["hunt"]["route"], [[3, 4]])
+        self.assertNotIn("stop_history", json.dumps(body))
+
+    def test_hunt_lists_slotted_active_skills_and_saves_toggles(self):
+        with (
+            patch.object(d, "load_settings", return_value=d.load_settings()),
+            patch.object(d, "save_settings", side_effect=lambda s: s) as save,
+        ):
+            status, body = self.request("GET", "/hunt")
+            self.assertEqual(status, 200)
+            self.assertEqual([s["id"] for s in body["skills"]], [2111])
+            status, body = self.request(
+                "PUT", "/hunt", {"hp_percent": 50, "skills": [{"id": 2111, "enabled": False}]}
+            )
+            self.assertEqual(status, 200)
+            saved = save.call_args[0][0]
+        self.assertEqual(saved["hp_percent"], 50)
+        self.assertFalse(saved["skills"]["2111"]["enabled"])
+        cmd, value = self.d.engine.commands.get_nowait()
+        self.assertEqual(cmd, "hunt_settings")
+
+    def test_events_stream_starts_with_state_and_forwards_broadcasts(self):
+        conn = http.client.HTTPConnection("127.0.0.1", self.d.port, timeout=5)
+        conn.request("GET", "/events", headers={"X-Token": self.d.token})
+        res = conn.getresponse()
+        self.assertEqual(res.status, 200)
+        first = [res.fp.readline() for _ in range(3)]
+        self.assertEqual(first[0], b"event: state\n")
+        self.d.handle_event("message", "드릴 순회 중")
+        lines = [res.fp.readline() for _ in range(3)]
+        self.assertEqual(lines[0], b"event: state\n")
+        self.assertIn("드릴 순회 중", lines[1].decode())
+        conn.close()
+
+    def test_terrain_payload_is_served_after_a_terrain_event(self):
+        terrain = SimpleNamespace(width=2, height=2, cells=bytes([0, 1, 1, 0]))
+        self.assertEqual(self.request("GET", "/terrain")[0], 404)
+        self.d.handle_event("terrain", (terrain, [(0, 0), (1, 1)], (8, 8)))
+        status, body = self.request("GET", "/terrain")
+        self.assertEqual(status, 200)
+        self.assertEqual((body["width"], body["height"], body["targets"]), (2, 2, [[0, 0], [1, 1]]))
+
+    def test_shutdown_closes_guard_and_engine(self):
+        self.assertEqual(self.request("POST", "/command", {"cmd": "shutdown"})[0], 200)
+        for _ in range(50):
+            if self.d.closed:
+                break
+            threading.Event().wait(0.02)
+        self.assertTrue(self.d.closed)
+        self.assertTrue(self.d.guard.closed)
+        self.assertTrue(self.d.engine.closed)
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -2,7 +2,7 @@
 
 ↑ [AGENTS](../AGENTS.md) · 관련: [architecture](architecture.md) · [loot](loot.md) · [release](release.md)
 
-위치는 `%LOCALAPPDATA%\TricksterHelper\logs`입니다(`paths.LOG_DIR`). 소스로 실행하든 exe로 실행하든 같고, 메인 창의 **[로그 폴더 열기]**로 바로 열 수 있습니다. 환경 변수 `TRICKSTER_HELPER_LOG_DIR`로 바꿀 수 있습니다(테스트가 이 방법을 씁니다).
+위치는 `%LOCALAPPDATA%\TricksterHelper\logs`입니다(`paths.LOG_DIR`). 소스로 실행하든 exe로 실행하든 같고, 클라이언트 로그 탭의 **로그 다운로드**로 zip을 받을 수 있습니다. 환경 변수 `TRICKSTER_HELPER_LOG_DIR`로 바꿀 수 있습니다(테스트가 이 방법을 씁니다).
 
 | 파일 | 내용 | 기록하는 곳 |
 |---|---|---|

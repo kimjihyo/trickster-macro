@@ -6,7 +6,7 @@
 - `hunt/planner.py` `HuntPlanner.choose`: 실제 경로 길이를 기준으로 대상을 고르고, 다음 대상까지 이어지는 동선도 봅니다.
 - `hunt/area.py`: 범위 스킬의 시전 지점과 몇 마리가 들어오는지, 군집 위치를 계산합니다.
 - `hunt/scheduler.py` `CastScheduler`: 쿨다운을 관리하고, MP 감소나 피해로 시전을 확인하며, 실패하면 백오프합니다.
-- `hunt/settings.py`: 사용자 설정(`data/trickster_hunt_settings.json`, exe는 exe 옆)과 스킬별 정책(`policy`)입니다. 설정 창은 `ui/hunt_editor.py`입니다.
+- `hunt/settings.py`: 사용자 설정(`data/trickster_hunt_settings.json`, exe는 `%LOCALAPPDATA%\TricksterHelper`)과 스킬별 정책(`policy`)입니다. 클라이언트의 자동사냥 탭에서 기본 공격, 회복약 %, 스킬 on/off만 바꿉니다(`daemon.py` `/hunt`). 나머지 항목은 설정 파일로 조정합니다.
 - `hunt/control.py`: `ActionGate`(공격 동작 중 입력 막기), `MovementLatch`(같은 지점 반복 클릭 막기), 조준 보정입니다.
 
 ## 지형 (실수하기 쉬운 부분)

@@ -1,6 +1,7 @@
 name: Build and release exe
 
-# Every merge (push) to main builds TricksterHelper.exe and publishes it
+# Every merge (push) to main builds TricksterHelper.exe (Electron client with
+# TricksterDaemon.exe inside) and publishes it
 # as a GitHub Release. Day-to-day work happens on develop.
 on:
   push:
@@ -32,21 +33,42 @@ jobs:
       - name: Install PyInstaller
         run: python -m pip install --upgrade pip pyinstaller
 
+      # Version YYYY.(M*100+D).RUN always increases, which electron-updater needs.
+      - name: Stamp version
+        run: |
+          version="$(date -u +%Y).$((10#$(date -u +%m) * 100 + 10#$(date -u +%d))).${GITHUB_RUN_NUMBER}"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          sed -i "s/^__version__ = .*/__version__ = \"$version\"/" src/trickster_helper/__init__.py
+          (cd client && npm version "$version" --no-git-tag-version --allow-same-version)
+
       - name: Run unit tests
         run: python -m unittest discover -s tests -t tests
 
-      - name: Build exe
+      - name: Build daemon exe
         run: >
           pyinstaller --noconfirm --clean --onefile --windowed --uac-admin
-          --name TricksterHelper --paths src
+          --name TricksterDaemon --paths src
           scripts/helper.pyw
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Build client (installer with the daemon inside)
+        working-directory: client
+        run: |
+          npm ci
+          npm run dist
 
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          tag="v$(date -u +%Y.%m.%d)-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" dist/TricksterHelper.exe \
-            --target "$GITHUB_SHA" \
-            --title "TricksterHelper $tag" \
-            --generate-notes
+        # latest.yml + blockmap let installed clients find and fetch the update.
+        run: >
+          gh release create "v$VERSION"
+          client/release/TricksterHelper-Setup.exe
+          client/release/TricksterHelper-Setup.exe.blockmap
+          client/release/latest.yml
+          --target "$GITHUB_SHA" --title "TricksterHelper v$VERSION" --generate-notes

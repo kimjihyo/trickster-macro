@@ -10,7 +10,7 @@ dependencies = []
 dev = ["ruff", "coverage", "pyinstaller"]
 
 [project.gui-scripts]
-trickster-helper = "trickster_helper.ui.app:run"
+trickster-helper = "trickster_helper.daemon:main"
 
 [build-system]
 requires = ["setuptools>=69"]
