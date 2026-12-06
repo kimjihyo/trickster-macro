@@ -48,7 +48,7 @@
       "oneClick": true,
       "perMachine": false,
       "runAfterFinish": true,
-      "createDesktopShortcut": true,
+      "createDesktopShortcut": "always",
       "createStartMenuShortcut": true,
       "shortcutName": "TricksterHelper",
       "artifactName": "TricksterHelper-Setup.exe",
