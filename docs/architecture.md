@@ -40,7 +40,7 @@
 | API | 내용 |
 |---|---|
 | `GET /state`, `GET /events` | 클라이언트용 요약 상태(`daemon.view`), SSE(`state`, `terrain`, `hunt`) |
-| `POST /command` | `activity`(drill/hunt, 실행 중이면 정지), `pause`, `prepare`(발굴 간격, 실행 중 거부), `shutdown` |
+| `POST /command` | `activity`(drill/hunt, 실행 중이면 정지), `pause`, `prepare`(발굴 간격, 실행 중 거부), `defense`(드릴 중 방어 on/off, 설정 파일 `drill_defense`에 저장), `shutdown` |
 | `GET /terrain` | 미니맵: 충돌 격자(base64), 순회 지점 |
 | `GET/PUT /hunt` | 기본 공격, HP/MP 회복약 %, 퀵슬롯 스킬 on/off. 저장해도 사냥을 멈추지 않음(`hunt_settings` 명령) |
 | `GET /logs`, `GET /logs/archive` | `helper.log` 끝부분, 로그 폴더 zip |

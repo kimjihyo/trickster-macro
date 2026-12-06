@@ -123,6 +123,18 @@ class DaemonApiTests(unittest.TestCase):
         cmd, value = self.d.engine.commands.get_nowait()
         self.assertEqual(cmd, "hunt_settings")
 
+    def test_defense_toggle_is_saved_shown_and_sent_without_a_game(self):
+        self.assertTrue(self.request("GET", "/state")[1]["drill"]["defense"])
+        with (
+            patch.object(d, "load_settings", return_value=d.load_settings()),
+            patch.object(d, "save_settings", side_effect=lambda s: s) as save,
+        ):
+            status, body = self.request("POST", "/command", {"cmd": "defense", "value": False})
+        self.assertEqual(status, 200)
+        self.assertFalse(save.call_args[0][0]["drill_defense"])
+        self.assertEqual(self.d.engine.commands.get_nowait(), ("drill_defense", False))
+        self.assertFalse(self.request("GET", "/state")[1]["drill"]["defense"])
+
     def test_events_stream_starts_with_state_and_forwards_broadcasts(self):
         conn = http.client.HTTPConnection("127.0.0.1", self.d.port, timeout=5)
         conn.request("GET", "/events", headers={"X-Token": self.d.token})

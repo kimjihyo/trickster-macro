@@ -183,7 +183,7 @@ export default function App() {
       )}
 
       <main className="content">
-        {tab === "drill" && <DrillTab view={view} onSpacing={(v) => command("prepare", v)} />}
+        {tab === "drill" && <DrillTab view={view} onSpacing={(v) => command("prepare", v)} onDefense={(v) => command("defense", v)} />}
         {tab === "hunt" && <HuntTab view={view} hunt={hunt} onHunt={saveHunt} />}
         {tab === "map" && <MapTab view={view} terrain={terrain} />}
         {tab === "logs" && <LogTab active={daemonUp} />}

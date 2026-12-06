@@ -74,6 +74,11 @@ class DrillSwap:
             return
         if now < self.next_at:
             return
+        if self.stage in ("tab", "pick", "equip") and not inv["open"]:
+            # Closed under us (player, or the game): grid positions are gone.
+            self.fail(now, "인벤토리가 닫혔습니다")
+            self.finish(now, self.reason)
+            return
         getattr(self, "stage_" + self.stage)(state, inv, now)
 
     def act(self, now):
@@ -185,9 +190,9 @@ class DrillSwap:
             self.failed_for = None
             e.notify("새 드릴 장착 확인 · 드릴 순회 재개")
             return
-        if self.failed_for != self.old:
-            self.failed_for = self.old
-            self.retry_at = now + self.RETRY_AFTER
+        # Every failure waits (fail() may already have set a longer wait).
+        self.failed_for = self.old
+        self.retry_at = max(self.retry_at, now + self.RETRY_AFTER)
         self.message = f"{WAIT_TEXT} · {reason}"
         log.warning("드릴 자동 교체 실패: %s", reason)
         e.trace("drill_swap", stage="failed", reason=reason)

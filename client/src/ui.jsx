@@ -21,10 +21,6 @@ export function Row({ label, sub, children }) {
   );
 }
 
-export function Value({ children, muted }) {
-  return <span className={muted ? "value muted" : "value"}>{children}</span>;
-}
-
 export function Switch({ checked, onChange, disabled, label }) {
   return (
     <button
@@ -55,28 +51,3 @@ export function Stepper({ value, min, max, step, unit = "", onChange, disabled }
     </div>
   );
 }
-
-export function Gauge({ value, max, color }) {
-  const ratio = max ? Math.max(0, Math.min(1, value / max)) : 0;
-  return (
-    <div className="bar">
-      <i style={{ width: `${ratio * 100}%`, background: color }} />
-    </div>
-  );
-}
-
-export function Meter({ label, value, max, color }) {
-  return (
-    <div className="meter">
-      <div className="meter-head">
-        <span>{label}</span>
-        <span className="meter-value">
-          {number(value)} / {number(max)}
-        </span>
-      </div>
-      <Gauge value={value} max={max} color={color} />
-    </div>
-  );
-}
-
-export const number = (n) => (n === null || n === undefined ? "—" : Number(n).toLocaleString("ko-KR"));

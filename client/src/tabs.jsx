@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { Card, Meter, Row, Stepper, Switch, Value, number } from "./ui.jsx";
+import { Card, Row, Stepper, Switch } from "./ui.jsx";
 
 function Hero({ title }) {
   return (
@@ -20,29 +20,16 @@ function headline(view, mode, idle) {
   return idle;
 }
 
-export function DrillTab({ view, onSpacing }) {
+export function DrillTab({ view, onSpacing, onDefense }) {
   const drill = view?.drill ?? {};
   const active = view?.running && view?.mode === "drill";
   return (
     <>
       <Hero title={headline(view, "drill", "드릴 준비됨")} />
       <Card>
-        <Row label="순회">
-          <Value>
-            {number(drill.surveyed)} <span style={{ color: "var(--text-3)" }}>/ {number(drill.targets)}</span>
-          </Value>
+        <Row label="방어">
+          <Switch label="방어" checked={drill.defense ?? true} onChange={onDefense} />
         </Row>
-        <Row label="드릴 내구도">
-          <Value muted={drill.life == null}>{number(drill.life)}</Value>
-        </Row>
-        <Row label="수집">
-          <Value>{number(view?.pickups)}</Value>
-        </Row>
-        <Row label="자동 교체">
-          <Value>{number(drill.swaps)}회</Value>
-        </Row>
-      </Card>
-      <Card>
         <Row label="발굴 간격">
           <Stepper
             value={drill.spacing ?? 32}
@@ -60,22 +47,11 @@ export function DrillTab({ view, onSpacing }) {
 }
 
 export function HuntTab({ view, hunt, onHunt }) {
-  const health = view?.health ?? {};
   const settings = hunt?.settings;
   const skills = hunt?.skills ?? [];
   return (
     <>
       <Hero title={headline(view, "hunt", "사냥 준비됨")} />
-      <Card>
-        <Row label="처치">
-          <Value>{number(view?.hunt?.kills)}</Value>
-        </Row>
-        <Row label="수집">
-          <Value>{number(view?.pickups)}</Value>
-        </Row>
-        <Meter label="HP" value={health.hp} max={health.max_hp} color="var(--red)" />
-        <Meter label="MP" value={health.mp} max={health.max_mp} color="var(--blue)" />
-      </Card>
       {settings && (
         <Card>
           <Row label="기본 공격">
@@ -206,14 +182,6 @@ export function MapTab({ view, terrain }) {
         <canvas ref={canvasRef} style={terrain ? undefined : { display: "none" }} />
         {!terrain && <div className="empty">아직 읽은 지도가 없어요</div>}
       </div>
-      <Card>
-        <Row label="순회 지점">
-          <Value>{number(view?.drill?.targets)}</Value>
-        </Row>
-        <Row label="현재 위치">
-          <Value muted>{view?.position ? `${view.position[0]}, ${view.position[1]}` : "—"}</Value>
-        </Row>
-      </Card>
     </>
   );
 }

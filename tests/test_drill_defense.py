@@ -217,6 +217,26 @@ class DefenseTests(unittest.TestCase):
         self.assertFalse(e.pending)
         self.assertEqual((e.index, e.attempts), (0, 0))
 
+    def test_defense_off_keeps_drilling_next_to_a_monster(self):
+        from test_drill_flow import DrillFlow
+
+        case = DrillFlow()
+        e = case.make()
+        s = case.state
+        e.terrain = Terrain(64, 64, bytes(4096), s["position"])
+        e.handle_command("drill_defense", False)
+        s.update(phase=4, actor_phase=11, pressure=50, band=80, gauge_visible=True)
+        mob = dict(actor=1, id=1, position=(540, 500), hp=100, max_hp=100, phase=0)
+        with (
+            patch("trickster_helper.drill.defense.monsters", return_value=[mob]),
+            patch("trickster_helper.drill.defense.Hunter", DummyHunter),
+        ):
+            e.tick(s)
+            s.update(gauge_visible=False, phase=0, actor_phase=1)
+            e.tick(s)
+        self.assertEqual(e.defense.stage, "idle")
+        self.assertFalse(e.status_report(s)["drill_defense_enabled"])
+
     def test_no_defense_target_never_patrols_far_monsters(self):
         e, s, d = self.make()
         terrain = Terrain(64, 64, bytes(4096), (512, 512))
