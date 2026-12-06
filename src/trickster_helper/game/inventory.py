@@ -3,7 +3,9 @@
 Measured on the analyzed client build (2026-12-06), read-only:
 - UI manager ``root+0x570`` → ``+0x1BFC`` (holder, vtable 0xA0A86C) → ``+0x4C8``
   = inventory window (generic window vtable 0xA61BA4). The window object
-  exists while closed; bit 0 of ``+0x04`` is set while it is shown.
+  exists while closed; bit 0 of ``+0x04`` is set while it is shown. While
+  closed its size and grid pointer can be stale (size off, grid garbage), so
+  only the open bit is read then.
 - Window ``+0x58`` int16 (x, y, width, height) in render pixels (1024×768).
 - Window ``+0x17C`` → ``+0x10C`` = item grid (vtable 0xA3178C): ``+0x58`` rect
   relative to the window, ``+0x1E8`` int16 (columns, rows), ``+0x1EC`` int16
@@ -41,6 +43,8 @@ def read_inventory(game, root):
         raise RuntimeError("인벤토리 창 구조 검증 실패")
     flags = game.pointer(window + 4)
     x, y, width, height = struct.unpack("<4h", game.read(window + 0x58, 8))
+    if not flags & 1:
+        return dict(open=False, rect=(x, y, width, height), grid=None, slots=[])
     if (width, height) != WINDOW_SIZE:
         raise RuntimeError("인벤토리 창 크기가 예상과 다릅니다.")
     grid = game.pointer(game.pointer(window + 0x17C) + 0x10C)
@@ -80,7 +84,7 @@ def read_inventory(game, root):
                 )
             )
     return dict(
-        open=bool(flags & 1),
+        open=True,
         rect=(x, y, width, height),
         grid=(gx, gy, columns, rows, cell),
         slots=slots,

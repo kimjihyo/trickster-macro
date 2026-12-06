@@ -9,6 +9,7 @@ from trickster_helper.paths import APP_DIR
 SETTINGS = APP_DIR / "trickster_hunt_settings.json"
 DEFAULTS = {
     "basic_attack": True,
+    "drill_defense": True,
     "prefer_weak": True,
     "hp_percent": 60,
     "mp_percent": 30,
@@ -36,6 +37,7 @@ def load_settings():
 def validate_settings(settings):
     out = dict(DEFAULTS, skills={})
     out["basic_attack"] = bool(settings.get("basic_attack", True))
+    out["drill_defense"] = bool(settings.get("drill_defense", True))
     out["prefer_weak"] = bool(settings.get("prefer_weak", True))
     for key in ("hp_percent", "mp_percent", "mp_reserve_percent"):
         value = float(settings.get(key, DEFAULTS[key]))

@@ -96,6 +96,7 @@ class Engine:
         self.mode_restores = 0
         self.mode = "hunt"
         self.hunter = Hunter(self)
+        self.drill_defense = self.hunter.settings.get("drill_defense", True)
         self.input_guard = None
         self.drop_tracker = DropTracker()
         self.loot_skipped = 0
@@ -664,7 +665,7 @@ class Engine:
             defense_state = dict(state)
             if (state["phase"] in (7, 8) and not state.get("gauge_visible", False)) or stale_gauge(state):
                 defense_state["phase"] = 0
-            if self.defense.tick(defense_state, now, allow_start=True):
+            if self.defense.tick(defense_state, now, allow_start=self.drill_defense):
                 return
         if not self.mouse.foreground():
             self.wait_or_pause("게임 창 활성화 대기")
@@ -783,7 +784,7 @@ class Engine:
             self.begin_drill_pickup(now)
             self.cycle_instant = False
             self.finish_trial = bool(self.trial and self.attempts - self.trial_start >= self.trial)
-        if self.defense.tick(state, now, allow_start=True):
+        if self.defense.tick(state, now, allow_start=self.drill_defense):
             return
         if self.loot and self.collect_drill_drops(state, now):
             return
@@ -1041,6 +1042,9 @@ class Engine:
             self.wait_or_pause("사냥 스킬 정보 읽는 중")
             self.hunter.inspect_skills(self.game.state())
             self.notify("사냥 스킬 정보를 읽었습니다. 사용 스킬을 설정하세요.")
+        elif cmd == "drill_defense":
+            # Off: drilling ignores nearby monsters (a fight already under way finishes).
+            self.drill_defense = bool(value)
         elif cmd == "hunt_settings":
             # From the client while possibly hunting: apply without pausing.
             self.hunter.apply_settings(value)
@@ -1099,6 +1103,7 @@ class Engine:
             "mode": self.mode,
             **self.hunter.report(),
             **self.defense.report(),
+            "drill_defense_enabled": self.drill_defense,
             "message": self.text,
             "attempts": self.attempts,
             "target_index": self.index,

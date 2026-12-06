@@ -4,7 +4,7 @@
 
 ## 흐름 (`Engine.tick`, `engine.py`)
 1. 맵이 바뀌면 경로를 다시 준비하고 계속합니다. 포탈 근처나 순회 영역 밖이면 `return_to_route`로 돌아옵니다.
-2. 몬스터가 144px 안에 있으면 `DrillDefense`가 전투를 맡습니다. 끝나면 원래 지점으로 돌아와 순회를 이어갑니다. → `drill/defense.py`
+2. 몬스터가 144px 안에 있으면 `DrillDefense`가 전투를 맡습니다. 끝나면 원래 지점으로 돌아와 순회를 이어갑니다. → `drill/defense.py` 클라이언트의 **방어** 토글을 끄면(`Engine.drill_defense`, 설정 `drill_defense`) 새 전투를 시작하지 않고 몬스터가 붙어도 드릴을 계속합니다. 이미 시작된 전투는 끝까지 갑니다.
 3. `workflow_phase`와 `Engine.orphan_request`로 phase를 해석합니다. 2–6이면 `PressureController`로 게이지를 조절합니다. 크레이지 보너스 중이면 클릭 한 번으로 처리합니다.
 4. 드릴이 끝나면 `LootCollector`로 드롭을 줍습니다. → [loot](loot.md)
 5. 다음 순회 지점(`Terrain.route`, 지그재그)까지 경로를 찾아 화면 안의 안전한 지점을 클릭합니다.

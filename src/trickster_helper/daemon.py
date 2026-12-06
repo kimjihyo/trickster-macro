@@ -67,6 +67,7 @@ def view(report, connected, message):
             "life": r.get("life"),
             "swaps": (r.get("drill_swap") or {}).get("swaps", 0),
             "spacing": r.get("route_spacing"),
+            "defense": r.get("drill_defense", True),
         },
         "hunt": {
             "kills": r.get("hunt_kills", 0),
@@ -121,6 +122,7 @@ class Daemon:
         self.connected = False
         self.message = "게임 연결 대기"
         self.report = {}
+        self.defense = load_settings()["drill_defense"]
         self.terrain = None
         self.terrain_version = 0
         self.lock = threading.Lock()
@@ -195,7 +197,7 @@ class Daemon:
             self.broadcast("hunt", {})
 
     def state(self):
-        return view(self.report, self.connected, self.message)
+        return view(dict(self.report, drill_defense=self.defense), self.connected, self.message)
 
     # -- client streams ----------------------------------------------------
 
@@ -228,6 +230,14 @@ class Daemon:
             return 200, {"ok": True}
         if cmd == "pause":
             self.engine.commands.put(("pause", None))
+            return 200, {"ok": True}
+        if cmd == "defense":
+            # Saved even without a game; the engine applies it when it next runs.
+            settings = load_settings()
+            settings["drill_defense"] = self.defense = bool(value)
+            save_settings(settings)
+            self.engine.commands.put(("drill_defense", self.defense))
+            self.broadcast("state", self.state())
             return 200, {"ok": True}
         if not self.connected:
             return 409, {"error": "게임이 실행 중이 아닙니다."}

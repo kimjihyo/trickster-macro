@@ -70,6 +70,24 @@ class InventoryParserTests(unittest.TestCase):
         lay_out_inventory(m, [], visible=False)
         self.assertFalse(read_inventory(make_game(m), ROOT)["open"])
 
+    def test_closed_window_with_stale_size_and_grid_still_reads_as_closed(self):
+        # Live 2026-12-06: while closed, the size can be off and the grid
+        # pointer holds garbage; only the open bit matters until it opens.
+        m = FakeMemory()
+        lay_out_inventory(m, [], visible=False)
+        m.h16(WINDOW + 0x58, 0, 0, 0, 0)
+        m.u32(GRID, BASE + 0x123456)
+        inv = read_inventory(make_game(m), ROOT)
+        self.assertFalse(inv["open"])
+        self.assertEqual(inv["slots"], [])
+
+    def test_open_window_with_unexpected_size_is_rejected(self):
+        m = FakeMemory()
+        lay_out_inventory(m, [])
+        m.h16(WINDOW + 0x58, 147, 255, 300, 358)
+        with self.assertRaises(RuntimeError):
+            read_inventory(make_game(m), ROOT)
+
     def test_wrong_vtable_or_grid_shape_is_rejected(self):
         m = FakeMemory()
         lay_out_inventory(m, [])
@@ -209,6 +227,37 @@ class SwapFlow(unittest.TestCase):
         self.assertEqual(s["equipped_drill"], 0x9999)
         self.assertTrue(e.running)
         self.assertIn("드릴", e.text)
+
+    def test_repeated_failures_wait_between_attempts(self):
+        # Log 2026-12-06 16:01: after the first 30 s wait, every later attempt
+        # retried at once (every 0.6 s) and flooded the log.
+        e, s = self.make([(1, 100, 800)])
+        reads = []
+
+        def broken(root):
+            reads.append(root)
+            raise RuntimeError("인벤토리 창 크기가 예상과 다릅니다.")
+
+        e.game.inventory = broken
+        self.run_until(e, 10, 100, step=0.5)
+        self.assertLessEqual(len(reads), 4)  # t=10, ~40, ~70, ~100
+        self.assertTrue(e.running)
+
+    def test_inventory_closed_mid_swap_aborts_without_clicking(self):
+        e, s = self.make([(1, 100, 800)])
+        mouse = e.mouse
+        original = mouse.click_ui
+
+        def click(point, bounds, state, double=False):
+            ok = original(point, bounds, state, double=double)
+            self.inv.open = False  # player closed it right after the tab click
+            return ok
+
+        mouse.click_ui = click
+        self.run_until(e, 10, 14)
+        self.assertFalse(any(double for _, double in mouse.ui_clicks))
+        self.assertEqual(s["equipped_drill"], 0x9999)
+        self.assertTrue(e.running)
 
     def test_inventory_read_error_aborts_without_stopping(self):
         e, s = self.make([(1, 100, 800)])
