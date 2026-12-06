@@ -6,6 +6,7 @@
 python -m unittest discover -s tests -t tests       # 전부 (CI와 같음)
 python -m unittest discover -s tests -t tests -k loot
 python -m coverage run -m unittest discover -s tests -t tests ; python -m coverage report
+cd client ; npm test                                # 클라이언트 순수 로직 (node --test, client/test/*.test.js)
 ```
 
 - 모든 테스트 모듈은 맨 앞에서 `import _bootstrap`을 합니다. `src/`를 경로에 넣고, 로그를 임시 폴더로 보냅니다. 새 테스트 파일도 똑같이 하세요.

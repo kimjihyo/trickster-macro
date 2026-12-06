@@ -5,7 +5,7 @@ import time
 from ctypes import wintypes as w
 
 from trickster_helper.hunt.control import CursorIntercept
-from trickster_helper.navigation.geometry import safe_point
+from trickster_helper.navigation.geometry import safe_point, travel_point
 from trickster_helper.navigation.portal_escape import clear_walk
 from trickster_helper.win32.api import INPUT, u
 
@@ -169,19 +169,20 @@ class Mouse:
             self.last_refusal = dict(reason=reason, point=tuple(world), time=time.time())
         return reason
 
-    def move_to(self, world, state):
+    def move_to(self, world, state, *, travel=False):
         if not self.foreground():
             raise PermissionError("게임이 전경 창이 아닙니다.")
         rw, rh = state["render"]
         cx, cy = state["camera"]
-        if not safe_point(world[0] - cx, world[1] - cy, rw, rh):
+        inside = travel_point if travel else safe_point
+        if not inside(world[0] - cx, world[1] - cy, rw, rh):
             raise RuntimeError("클릭 지점이 게임 UI 또는 화면 바깥에 있습니다.")
         screen_x, screen_y = self.screen_point(world, state)
         self.button(False)
         if not u.SetCursorPos(screen_x, screen_y):
             raise c.WinError(c.get_last_error())
 
-    def click(self, world, state, *, portal_exit=False, route_return=False):
+    def click(self, world, state, *, portal_exit=False, route_return=False, travel=False):
         if route_return:
             if not self.drill_map:
                 return False
@@ -211,7 +212,7 @@ class Mouse:
             return False
         if self.blocked(world, state):
             return False
-        self.move_to(world, state)
+        self.move_to(world, state, travel=travel)
         self.button(True)
         time.sleep(0.045)
         self.button(False)

@@ -31,7 +31,7 @@
 
 ## 데몬과 클라이언트
 - **데몬** (`daemon.py`, 관리자 권한, 창 없음): `python -m trickster_helper` 또는 `scripts/helper.pyw`. 릴리스에서는 `TricksterDaemon.exe`입니다. 시작하면 `%LOCALAPPDATA%\TricksterHelper\daemon.json`에 `{port, token, pid}`를 씁니다(기본 포트 47615, 쓰고 있으면 아무 포트). `/health` 말고는 모든 요청에 `X-Token`이 필요합니다. 한 번에 하나만 실행됩니다(뮤텍스). 연결 중이면 화면 전체 로딩 스피너, 연결할 수 없으면 하단 모달(닫기 / 다시 시작)만 보이고 메인 화면에는 데몬 배너가 없습니다. 클라이언트 창을 닫으면 클라이언트가 `POST /command {"cmd":"shutdown"}`을 보내 데몬도 끝납니다(실행 중이던 매크로도 멈춤). 클라이언트만 비정상 종료되면 데몬은 남고, 다음 클라이언트가 다시 붙습니다.
-- **클라이언트** (`client/`, Electron + React + Vite): 토스 앱 다크 테마, 375×812 창. 제목 줄에 현재 버전이 있고, 새 버전이 있으면 탭 위에 업데이트 배너(새 버전 번호, 업데이트하기)가 뜹니다 → [release](release.md). 탭은 자동드릴 · 자동사냥 · 미니맵 · 로그이고, 탭마다 하단 고정 버튼이 하나 있습니다(시작/정지, 시작/정지, 미니맵 갱신, 로그 다운로드).
+- **클라이언트** (`client/`, Electron + React + Vite): 토스 앱 다크 테마, 375×812 창. 제목 줄에 현재 버전이 있고, 새 버전이 있으면 탭 위에 업데이트 배너(새 버전 번호, 업데이트하기)가 뜹니다 → [release](release.md). 탭은 자동드릴 · 자동사냥 · 미니맵 · 로그이고(미니맵 탭은 지도 위에 NPC 점과 포탈을 그리고 아래에 목록을 보여 줍니다), 탭마다 하단 고정 버튼이 하나 있습니다(시작/정지, 시작/정지, 미니맵 갱신, 로그 다운로드).
   - `electron/main.cjs`: 토큰을 들고 API와 SSE를 대신 호출해 렌더러로 넘깁니다(렌더러는 토큰을 모름). 데몬이 없으면 `Start-Process -Verb RunAs`로 띄웁니다. UAC는 한 번만 뜹니다. 개발 중에는 `pythonw.exe scripts/helper.pyw`를 쓰고(`TRICKSTER_PYTHON`으로 바꿀 수 있음), 패키지에서는 `resources/TricksterDaemon.exe`를 씁니다.
   - `src/App.jsx`(탭, 버튼, 연결 상태), `src/tabs.jsx`(탭 내용), `src/ui.jsx`(카드, 행, 스위치, 스테퍼), `src/styles.css`(색과 치수)
   - 시작 버튼 → `activity` 명령 → `Engine.start_activity` → `focus_game`이 `win32/focus.py` `bring_to_front`로 게임 창을 앞으로 가져온 뒤 시작합니다. 클라이언트가 전경이라 그냥 `SetForegroundWindow`는 막히므로, 전경 스레드의 입력 큐에 잠깐 붙습니다(키 입력 없음).
@@ -42,6 +42,8 @@
 | `GET /state`, `GET /events` | 클라이언트용 요약 상태(`daemon.view`), SSE(`state`, `terrain`, `hunt`) |
 | `POST /command` | `activity`(drill/hunt, 실행 중이면 정지), `start`(drill/hunt, 이미 실행 중이면 그대로 — MCP용), `pause`, `prepare`(발굴 간격, 실행 중 거부), `defense`(드릴 중 방어 on/off, 설정 파일 `drill_defense`에 저장), `shutdown` |
 | `GET /terrain` | 미니맵: 충돌 격자(base64), 순회 지점 |
+| `GET /map` | 지금 맵의 NPC 점(이름, 좌표)과 포탈(목적지 맵). 바뀌면 `map` 이벤트. 게임이 없으면 409, 아직 못 읽었으면 404 |
 | `POST /items/use`, `POST /items/list`, `GET /jobs/<id>` | 인벤토리 아이템 사용, 탭 목록 읽기. 202로 작업 id를 돌려주고 결과는 `/jobs`로 확인 → [mcp](mcp.md) |
+| `POST /travel` | `{map}` 또는 `{npc}`: 포탈로 걸어서 이동(MCP 전용). 202로 작업 id. 진행 중인 작업은 `/state`의 `job` → [mcp](mcp.md#이동-travel_jobpy-navigationworldpy) |
 | `GET/PUT /hunt` | 기본 공격, HP/MP 회복약 %, 몬스터 필터(`monster_filter`), 아이템 필터(`item_filter`), 자동드릴 아이템 필터(`drill_item_filter`): 직접 입력한 이름 목록, `null`이면 전부. 퀵슬롯 스킬 on/off. 저장해도 사냥을 멈추지 않음(`hunt_settings` 명령) |
 | `GET /logs`, `GET /logs/archive` | `helper.log` 끝부분, 로그 폴더 zip |

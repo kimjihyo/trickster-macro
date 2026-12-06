@@ -10,6 +10,7 @@ import math
 import os
 import queue
 import struct
+import threading
 import time
 import traceback
 from collections import deque
@@ -48,10 +49,14 @@ from trickster_helper.navigation.geometry import (
 )
 from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
 from trickster_helper.paths import STATUS_FILE
+from trickster_helper.travel_job import TravelJob
 from trickster_helper.win32.api import u
 from trickster_helper.win32.focus import bring_to_front
 from trickster_helper.win32.input import Mouse
 from trickster_helper.win32.process import find_game
+
+MAP_INFO_INTERVAL = 2.0  # s between re-reads of the minimap content (NPCs come and go)
+NAMES_RETRY = 30.0  # s before trying the character name list again after a failure
 
 
 class Engine:
@@ -106,6 +111,15 @@ class Engine:
         self.players_at = 0
         self.blockers = []
         self.map_retry_at = 0
+        self.map_info = None  # minimap content of the current map (game/map_info.py)
+        self.map_info_key = None
+        self.map_info_at = 0
+        self.character_names = None  # template -> name, scanned once per game process
+        self.names_retry_at = 0
+        self.names_thread = None
+        self.names_generation = 0
+        self.world_graph = None  # portal graph for travel (None: the bundled one)
+        self.travel_portals = None  # while traveling: the portals the click guard avoids
         self.session = time.time_ns()
         self.empty_requests = 0
         self.late_check_at = 0
@@ -334,7 +348,10 @@ class Engine:
         """Mouse.click_guard: never talk to an NPC/pet/player or step into a portal."""
         if not clear_of_actors(world, self.blockers):
             return "NPC·펫·캐릭터 위"
-        portals = self.terrain.portals if self.terrain is not None else ()
+        if self.travel_portals is not None:
+            portals = self.travel_portals  # traveling: every portal except the next one
+        else:
+            portals = self.terrain.portals if self.terrain is not None else ()
         if portals and portal_click_blocked(state["position"], world, portals):
             return "포탈 영역"
         return None
@@ -1039,14 +1056,21 @@ class Engine:
             return refuse("다른 인벤토리 작업이 진행 중입니다.")
         if self.drill_swap.active:
             return refuse("드릴 교체 중입니다. 잠시 뒤 다시 요청하세요.")
-        job = InventoryJob(
-            self,
-            job_id,
-            spec["kind"],
-            tab=spec.get("tab", "use"),
-            name=spec.get("name"),
-            count=spec.get("count", 0),
-        )
+        if spec["kind"] == "travel":
+            if self.running:
+                self.pause(f"이동 요청으로 자동 {'드릴' if self.mode == 'drill' else '사냥'}을 멈췄습니다.")
+            job = TravelJob(
+                self, job_id, map_query=spec.get("map"), npc_query=spec.get("npc"), graph=self.world_graph
+            )
+        else:
+            job = InventoryJob(
+                self,
+                job_id,
+                spec["kind"],
+                tab=spec.get("tab", "use"),
+                name=spec.get("name"),
+                count=spec.get("count", 0),
+            )
         self.jobs[job_id] = job.status
         for old in list(self.jobs)[:-20]:
             del self.jobs[old]
@@ -1055,20 +1079,34 @@ class Engine:
             return None
         job.start(self.game.state(), time.monotonic())
         self.job = job
-        self.notify(
-            "인벤토리 작업 중 · " + (f"{job.name} {job.count}개 사용" if job.kind == "use" else "목록 읽기")
-        )
+        if job.status["kind"] == "travel":
+            self.notify(f"이동 중 · {job.status['target']}")
+        else:
+            self.notify(
+                "인벤토리 작업 중 · "
+                + (f"{job.name} {job.count}개 사용" if job.kind == "use" else "목록 읽기")
+            )
         return None
 
     def tick_job(self, state, now=None):
         job = self.job
+        touched = getattr(self.input_guard, "last_physical_input", 0)
         if not self.mouse.foreground():
             job.finish("게임 창이 앞에 없어 중단했습니다.")
+        elif job.status["kind"] == "travel" and touched > job.began:
+            # The player clicked or pressed a key in the game: they take over.
+            job.finish("직접 조작으로 중단했습니다")
         else:
             job.tick(state, time.monotonic() if now is None else now)
         if not job.active:
             self.job = None
-            if self.running:
+            if job.status["kind"] == "travel":
+                done = job.status["state"] == "done"
+                self.notify(
+                    f"이동 {'완료' if done else '중단'} · {job.status.get('target')}"
+                    + ("" if done else f" · {job.status.get('reason', '')}")
+                )
+            elif self.running:
                 self.notify("인벤토리 작업 끝 · 하던 일을 이어서 합니다")
 
     def handle_command(self, cmd, value):
@@ -1144,6 +1182,71 @@ class Engine:
             "맵 변경 감지 · 지도 미리보기 갱신 (%s)", self.map_name(state["map_index"]) or "맵 이름 확인 중"
         )
 
+    def refresh_map_info(self, state, now):
+        """Re-read the minimap content: at once after a map change, else every few seconds.
+
+        Only changes are sent (``map_info`` event). A failed read on a new map
+        clears the old map's content and is retried a second later.
+        """
+        reader = getattr(self.game, "map_info", None)
+        if reader is None or not state or "map_index" not in state:
+            return
+        key = (state.get("world"), state["map_index"])
+        same_map = key == self.map_info_key
+        if same_map and now < self.map_info_at:
+            return
+        self.load_character_names(now)
+        previous = self.map_info if same_map else None
+        self.map_info_key = key
+        try:
+            info = reader(state, self.character_names or {}, previous)
+        except (OSError, ValueError, RuntimeError, struct.error) as exc:
+            self.map_info_at = now + 1
+            if not same_map and self.map_info is not None:
+                self.map_info = None
+                self.events.put(("map_info", None))
+            log.debug("미니맵 정보 읽기 재시도 (%s)", exc)
+            return
+        self.map_info_at = now + MAP_INFO_INTERVAL
+        if info != self.map_info:
+            self.map_info = info
+            self.events.put(("map_info", info))
+
+    def load_character_names(self, now):
+        """Scan for the template -> name list on a background thread (takes seconds).
+
+        Until it is done, dots from the map file have no names. When it is
+        done the map is read again at once. A scan that finishes after the game
+        was reconnected (``reset_map_info``) is dropped.
+        """
+        busy = self.names_thread is not None and self.names_thread.is_alive()
+        if self.character_names is not None or busy or now < self.names_retry_at:
+            return
+        scan = self.game.character_names
+        generation = self.names_generation
+
+        def work():
+            try:
+                names = scan()
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                self.names_retry_at = time.monotonic() + NAMES_RETRY
+                log.warning("캐릭터 이름 목록 읽기 실패: %s", exc)
+                return
+            if generation == self.names_generation:
+                self.character_names = names
+                self.map_info_at = 0
+                log.info("캐릭터 이름 %d개 읽음", len(names))
+
+        self.names_thread = threading.Thread(target=work, name="character-names", daemon=True)
+        self.names_thread.start()
+
+    def reset_map_info(self):
+        """A new game process: names and map content are read again."""
+        self.names_generation += 1
+        self.character_names = None
+        self.names_retry_at = 0
+        self.map_info_key = None
+
     def terrain_fits(self, state):
         """False when the player stands outside the loaded grid (stale map)."""
         width = getattr(self.terrain, "width", None)
@@ -1168,6 +1271,7 @@ class Engine:
         self.hwnd = hwnd
         self.attach_mouse(hwnd)
         self.world = None
+        self.reset_map_info()
         return True
 
     def map_name(self, index):
@@ -1241,6 +1345,7 @@ class Engine:
         try:
             self.hwnd, pid = find_game()
             self.game = Game(pid)
+            self.reset_map_info()
             self.attach_mouse(self.hwnd)
             log.info("게임 연결: pid=%s hwnd=%s", pid, self.hwnd)
             try:
@@ -1272,6 +1377,7 @@ class Engine:
                     else:
                         self.last_state = state
                         self.follow_map(state, time.monotonic())
+                    self.refresh_map_info(state, time.monotonic())
                 except (OSError, ValueError, RuntimeError, struct.error) as exc:
                     self.wait_or_pause("게임 상태 또는 입력 재시도 대기 · " + str(exc))
                     state = self.last_state

@@ -9,13 +9,15 @@ daemon elevated if it is not running and reconnects to an existing one.
 Endpoints
 - GET  /health            {ok, pid, version}
 - GET  /state             compact status for the client
-- GET  /events            Server-Sent Events: state / message / terrain / hunt
+- GET  /events            Server-Sent Events: state / message / terrain / map / hunt
 - POST /command           {cmd, value}: activity (drill|hunt; toggles), start (drill|hunt;
                           never toggles off), pause, prepare, shutdown
 - POST /items/use         {name, count, tab?}: use an item from the inventory -> 202 {job}
 - POST /items/list        {tab?}: names and quantities of one inventory tab -> 202 {job}
-- GET  /jobs/<id>         progress / result of an inventory request
+- POST /travel            {map} or {npc}: walk there through portals -> 202 {job}
+- GET  /jobs/<id>         progress / result of an inventory or travel request
 - GET  /terrain           map preview (cells base64, route targets)
+- GET  /map               minimap content: NPC dots with names, portals (game/map_info.py)
 - GET  /hunt, PUT /hunt   hunting settings and the skill list
 - GET  /logs?lines=N      recent helper log lines
 - GET  /logs/archive      zip of the log folder
@@ -82,6 +84,7 @@ def view(report, connected, message):
             "route": [m.get("position") for m in r.get("hunt_route") or [] if m.get("position")],
         },
         "pickups": r.get("pickups", 0),
+        "job": job_view(r.get("inventory_job")),
         "health": {
             "hp": health.get("hp", drill_health.get("hp")),
             "max_hp": health.get("max_hp", drill_health.get("max_hp")),
@@ -89,6 +92,14 @@ def view(report, connected, message):
             "max_mp": health.get("max_mp", drill_health.get("max_mp")),
         },
     }
+
+
+def job_view(job):
+    """The running app/MCP request, for the client's status line (None when idle)."""
+    if not job:
+        return None
+    keys = ("id", "kind", "state", "stage", "target", "route", "hops", "name", "used", "requested")
+    return {k: job[k] for k in keys if k in job}
 
 
 def terrain_payload(terrain, targets, version):
@@ -132,6 +143,8 @@ class Daemon:
         self.defense = load_settings()["drill_defense"]
         self.terrain = None
         self.terrain_version = 0
+        self.map_info = None
+        self.map_version = 0
         self.lock = threading.Lock()
         self.subscribers = []
         self.guard = guard_factory(
@@ -168,6 +181,9 @@ class Daemon:
     def set_connected(self, connected, message):
         changed = connected != self.connected or (message and message != self.message)
         self.connected = connected
+        if not connected:
+            with self.lock:
+                self.map_info = None
         if message:
             self.message = message
         if changed:
@@ -200,6 +216,11 @@ class Daemon:
                 self.terrain_version += 1
                 self.terrain = terrain_payload(terrain, targets, self.terrain_version)
             self.broadcast("terrain", {"version": self.terrain_version})
+        elif kind == "map_info":
+            with self.lock:
+                self.map_version += 1
+                self.map_info = dict(value, version=self.map_version) if value else None
+            self.broadcast("map", {"version": self.map_version})
         elif kind == "hunt_catalog":
             self.broadcast("hunt", {})
 
@@ -288,11 +309,33 @@ class Daemon:
         self.engine.commands.put(("inventory_job", spec))
         return 202, {"job": spec["id"]}
 
+    def travel(self, body):
+        """Queue a walk to a map ({map}) or an NPC ({npc}); poll GET /jobs/<id>."""
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        target = {k: str(body.get(k) or "").strip()[:64] for k in ("map", "npc")}
+        target = {k: v for k, v in target.items() if v}
+        if len(target) != 1:
+            return 400, {"error": "map 또는 npc 중 하나만 지정하세요."}
+        spec = dict(kind="travel", id=secrets.token_hex(4), **target)
+        self.engine.jobs[spec["id"]] = dict(spec, state="queued", target=next(iter(target.values())))
+        self.engine.commands.put(("inventory_job", spec))
+        return 202, {"job": spec["id"]}
+
     def job(self, job_id):
         status = self.engine.jobs.get(job_id)
         if status is None:
             return 404, {"error": "알 수 없는 작업입니다."}
         return 200, dict(status)
+
+    def current_map(self):
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        with self.lock:
+            info = self.map_info
+        if info is None:
+            return 404, {"error": "맵 정보를 아직 읽지 못했습니다. 맵 이동 중이면 잠시 후 다시 요청하세요."}
+        return 200, info
 
     def hunt(self):
         catalog = list(self.engine.hunter.skill_catalog)
@@ -382,6 +425,8 @@ class Daemon:
                     with daemon.lock:
                         terrain = daemon.terrain
                     return self.send_json(200 if terrain else 404, terrain or {"error": "지도 없음"})
+                if url.path == "/map":
+                    return self.send_json(*daemon.current_map())
                 if url.path == "/hunt":
                     return self.send_json(200, daemon.hunt())
                 if url.path.startswith("/jobs/"):
@@ -412,6 +457,8 @@ class Daemon:
                     return self.send_json(status, out)
                 if path in ("/items/use", "/items/list"):
                     return self.send_json(*daemon.inventory_job(path.removeprefix("/items/"), body))
+                if path == "/travel":
+                    return self.send_json(*daemon.travel(body))
                 return self.send_json(404, {"error": "not found"})
 
             def do_PUT(self):
@@ -434,6 +481,8 @@ class Daemon:
                     self.event("state", daemon.state())
                     if daemon.terrain:
                         self.event("terrain", {"version": daemon.terrain_version})
+                    if daemon.map_info:
+                        self.event("map", {"version": daemon.map_version})
                     while not daemon.closed:
                         try:
                             kind, data = stream.get(timeout=15)

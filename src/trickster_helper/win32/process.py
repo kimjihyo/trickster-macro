@@ -4,7 +4,7 @@ import ctypes as c
 import struct
 from ctypes import wintypes as w
 
-from trickster_helper.win32.api import CALLBACK, k, p, u
+from trickster_helper.win32.api import CALLBACK, MBI, k, p, u
 
 EXPECTED_IMAGE_SIZE = 0x1959000
 ROOT_RVA = 0xCF2C60
@@ -63,6 +63,20 @@ class ProcessReader:
 
     def pointer(self, address):
         return struct.unpack("<I", self.read(address, 4))[0]
+
+    def private_regions(self):
+        """(base, size) of committed, readable private memory (the client's heaps)."""
+        region = MBI()
+        address = 0
+        while address < 0x100000000 and k.VirtualQueryEx(
+            self.handle, address, c.byref(region), c.sizeof(region)
+        ):
+            base = region.BaseAddress or 0
+            if not region.RegionSize:
+                break
+            if region.State == 0x1000 and region.Type == 0x20000 and not region.Protect & 0x101:
+                yield base, region.RegionSize
+            address = base + region.RegionSize
 
     def close(self):
         k.CloseHandle(self.handle)

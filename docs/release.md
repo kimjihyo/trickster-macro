@@ -11,7 +11,7 @@
 - exe로 실행할 때(`paths.FROZEN`): 설정은 exe 옆, 로그는 `%LOCALAPPDATA%`에 둡니다. → [logging](logging.md)
 - 로컬 빌드:
   ```powershell
-  python -m PyInstaller --onefile --windowed --uac-admin --name TricksterDaemon --paths src scripts/helper.pyw
+  python -m PyInstaller --onefile --windowed --uac-admin --name TricksterDaemon --paths src --add-data "src/trickster_helper/data/map_graph.json:trickster_helper/data" scripts/helper.pyw
   python -m PyInstaller --onefile --console --name TricksterMCP --paths src scripts/trickster_mcp.py
   cd client; npm install; npm run dist   # client/release/TricksterHelper-Setup.exe
   ```

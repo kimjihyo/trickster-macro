@@ -18,6 +18,9 @@ Electron 앱 ──────────────────────�
 | 도구 | 데몬 API | 동작 |
 |---|---|---|
 | `status` | `GET /state` | 연결, 실행 여부·모드, 맵, HP/MP, 드릴/사냥 통계 |
+| `map_info` | `GET /map` | 지금 맵의 NPC 이름·좌표와 포탈 목적지·좌표. 좌표는 캐릭터 위치와 같은 맵 픽셀입니다 |
+| `go_to_map(name)` | `POST /travel {map}` → `GET /jobs/<id>` | 그 맵까지 포탈을 따라 걸어갑니다. 최대 5분 기다리고, 그보다 길면 `state: "running"`으로 먼저 답합니다(진행은 `status`의 `job`) |
+| `go_to_npc(name)` | `POST /travel {npc}` → `GET /jobs/<id>` | 그 NPC가 있는 맵까지 간 뒤 NPC 옆(56px 안)에 섭니다. 카운터 뒤처럼 바닥이 닿지 않는 NPC는 걸어갈 수 있는 가장 가까운 곳(160px 안)까지 갑니다. 말은 걸지 않습니다 |
 | `start_hunt` / `start_drill` | `POST /command {cmd:"start"}` | 시작합니다. 이미 같은 모드면 그대로 둡니다(`activity`와 달리 토글하지 않음). 실행될 때까지 최대 4초 기다립니다 |
 | `stop` | `POST /command {cmd:"pause"}` | 일시정지 |
 | `list_items(tab)` | `POST /items/list` → `GET /jobs/<id>` | 탭의 아이템 이름과 수량(사용 탭은 묶음 수량) |
@@ -38,6 +41,22 @@ Electron 앱 ──────────────────────�
 - 인벤토리를 사용자가 열어 두었으면 열린 채로 둡니다.
 - 결과(`GET /jobs/<id>`): `state`(queued/running/done/failed), `used`, `remaining`, `reason`, `candidates`, `items`.
 
+## 이동 (`travel_job.py`, `navigation/world.py`)
+- 맵 연결은 `src/trickster_helper/data/map_graph.json`에 있습니다. 비공개 저장소 trickster-db의 `trickster-map-graph.json`에서 맵 이름과 걸어서 지나는 연결(`region_portal`, `door_portal`)만 남긴 것입니다(799개 맵, 1,116개 연결). 실행 중에 내려받지 않습니다. 갱신: `python tools/import_map_graph.py <trickster-map-graph.json>`.
+- 맵 번호는 메모리의 `map_index`와 같습니다. 2026-12-06 아쿠아리스(43) 포탈 6개와 여관(44) 출구가 메모리 값과 픽셀 단위로 같았습니다.
+- 경로는 포탈 수가 가장 적은 길입니다. 다른 층(`layer` ≠ 0) 포탈은 비용을 더 줍니다. NPC 순간이동과 귀환 아이템은 쓰지 않습니다.
+- 맵 하나를 지날 때마다:
+  1. 충돌 격자에서 다음 포탈을 뺀 나머지 포탈 칸을 막습니다.
+  2. 포탈 안쪽 칸까지 A*로 길을 찾고, 그 길에서 가장 먼 클릭 가능한 칸(260px 안)을 누릅니다.
+  3. 메모리의 맵 번호로 도착을 확인합니다. 예상과 다른 맵이면 그 자리에서 경로를 다시 짭니다.
+- 클릭 영역은 드릴·사냥의 `safe_point`보다 넓은 `travel_point`입니다(고정 HUD만 뺌). 작은 맵에서는 카메라가 맵 끝에 멈춰 포탈이 화면 가장자리에 있습니다. 예를 들어 여관 출구는 화면 x 824~924에 있습니다. 인벤토리가 열려 있으면 그 창 영역(+12px)은 누르지 않습니다.
+- NPC 찾기: 지금 맵의 미니맵 NPC를 먼저 보고, 없으면 모든 맵의 사인 NPC 목록(`map_info.npc_maps`)에서 이름을 찾습니다. 여러 맵에 있으면 가장 가까운 맵으로 갑니다.
+- 다음 경우에 멈춥니다(`failed`):
+  - 사용자가 게임에서 직접 클릭하거나 키를 누를 때, ESC를 누를 때, 게임 창이 뒤로 갈 때
+  - 2.5초 동안 8px도 못 움직이는 일이 4번 넘을 때
+  - 한 맵에서 150초를 넘길 때
+- 사냥이나 드릴 중에 요청하면 그 활동을 멈춥니다. 이동이 끝나도 다시 시작하지 않습니다.
+
 ## 등록
 설치판에서는 `TricksterMCP.exe`가 앱의 `resources` 폴더에 있습니다. 설치 폴더 이름은 `productName`이 아니라 `client/package.json`의 `name`(`trickster-helper-client`)을 따릅니다. 사용자에게 보여 주는 등록 안내는 [README](../README.md#claude-code--codex에서-쓰기-mcp)에 있습니다.
 ```
@@ -50,4 +69,9 @@ Claude Code에서는 `--scope user`로 등록해야 모든 폴더에서 쓸 수 
 - Claude Code나 Codex 세션이 열려 있는 동안에는 exe가 실행 중이라 파일이 잠겨 있습니다. 그래서 앱은 업데이트를 설치하기 직전에 데몬을 끄고, 실행 중인 `TricksterMCP.exe`도 강제로 끕니다(`main.cjs` `stopMcpServers`). MCP 서버는 상태가 없어 꺼도 잃는 것이 없습니다.
 - 업데이트 뒤에는 Claude Code의 `/mcp`로 다시 연결하거나, Codex 세션을 다시 시작하세요.
 
-테스트: `tests/test_mcp_server.py`(프로토콜, 도구, 실제 데몬 HTTP 왕복), `tests/test_inventory_job.py`.
+## 맵 정보 (`game/map_info.py`)
+- 엔진이 루프마다 맵이 바뀌었는지 보고, 바뀌면 바로, 아니면 2초마다 다시 읽습니다. 내용이 바뀔 때만 `map_info` 이벤트를 보내고, 데몬이 이를 `GET /map`으로 내줍니다.
+- NPC 이름은 두 곳에서 옵니다. 맵의 사인 파일 목록(`source: "map"`)과, 화면에 나온 NPC 객체(`source: "seen"`)입니다. 둘 다 없으면 `name`이 null입니다.
+- 템플릿 → 이름 목록은 힙을 훑어야 해서(약 4초) 게임마다 한 번 백그라운드에서 읽습니다. 그동안은 이름 없이 나옵니다. 메모리 구조는 [game-memory](game-memory.md#미니맵-2026-12-06-조사)에 있습니다.
+
+테스트: `tests/test_mcp_server.py`(프로토콜, 도구, 실제 데몬 HTTP 왕복), `tests/test_inventory_job.py`, `tests/test_map_info.py`, `tests/test_travel.py`(경로, 가짜 맵을 걷는 이동 작업, 클릭 영역).

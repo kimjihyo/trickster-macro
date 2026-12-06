@@ -160,6 +160,31 @@ class DaemonApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((body["width"], body["height"], body["targets"]), (2, 2, [[0, 0], [1, 1]]))
 
+    def test_map_info_is_served_after_a_map_event_and_cleared_on_disconnect(self):
+        info = dict(
+            map=43,
+            map_name="고스트블루 타운 - 아쿠아리스",
+            npcs=[dict(spot=9, name="돈 주반니", template=1001, position=(631, 1130), source="map")],
+            portals=[dict(destination=27, destination_name="북부", area=(1, 2, 3, 4), position=(2, 3))],
+        )
+        self.assertEqual(self.request("GET", "/map")[0], 409)  # no game
+        self.d.connected = True
+        self.assertEqual(self.request("GET", "/map")[0], 404)  # not read yet
+        stream = self.d.subscribe()
+        self.d.handle_event("map_info", info)
+        self.assertEqual(stream.get_nowait(), ("map", {"version": 1}))
+        status, body = self.request("GET", "/map")
+        self.assertEqual(status, 200)
+        self.assertEqual(body["npcs"][0]["name"], "돈 주반니")
+        self.assertEqual(body["npcs"][0]["position"], [631, 1130])
+        self.assertEqual(body["version"], 1)
+        self.d.handle_event("map_info", None)  # map change: old dots are gone
+        self.assertEqual(self.request("GET", "/map")[0], 404)
+        self.d.handle_event("map_info", info)
+        self.d.set_connected(False, "게임 연결이 끊어졌습니다")
+        self.d.connected = True
+        self.assertEqual(self.request("GET", "/map")[0], 404)
+
     def test_hunt_filters_are_saved(self):
         with (
             patch.object(d, "load_settings", return_value=d.load_settings()),
@@ -222,6 +247,25 @@ class DaemonApiTests(unittest.TestCase):
         ):
             self.assertEqual(self.request("POST", "/items/use", body)[0], 400, body)
         self.assertTrue(self.d.engine.commands.empty())
+
+    def test_travel_queues_a_map_or_npc_job(self):
+        self.assertEqual(self.request("POST", "/travel", {"map": "북부"})[0], 409)
+        self.d.connected = True
+        status, body = self.request("POST", "/travel", {"map": " 고스트블루 필드1 - 북부 "})
+        self.assertEqual(status, 202)
+        cmd, spec = self.d.engine.commands.get_nowait()
+        self.assertEqual(
+            (cmd, spec["kind"], spec["map"], spec["id"]),
+            ("inventory_job", "travel", "고스트블루 필드1 - 북부", body["job"]),
+        )
+        self.assertEqual(self.request("POST", "/travel", {"npc": "돈 주반니"})[0], 202)
+        self.assertEqual(self.d.engine.commands.get_nowait()[1]["npc"], "돈 주반니")
+        for bad in ({}, {"map": "a", "npc": "b"}, {"map": " "}):
+            self.assertEqual(self.request("POST", "/travel", bad)[0], 400, bad)
+
+    def test_state_shows_the_running_job(self):
+        self.d.report = dict(inventory_job=dict(id="t1", kind="travel", state="running", stage="이동 중"))
+        self.assertEqual(self.request("GET", "/state")[1]["job"]["stage"], "이동 중")
 
     def test_list_items_queues_a_list_job(self):
         self.d.connected = True

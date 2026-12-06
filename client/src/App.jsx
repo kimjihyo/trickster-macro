@@ -16,6 +16,7 @@ export default function App() {
   const [connection, setConnection] = useState("connecting");
   const [view, setView] = useState(null);
   const [terrain, setTerrain] = useState(null);
+  const [mapInfo, setMapInfo] = useState(null);
   const [hunt, setHunt] = useState(null);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState(null);
@@ -24,6 +25,7 @@ export default function App() {
   const [slowConnect, setSlowConnect] = useState(false);
   const toastTimer = useRef(null);
   const terrainVersion = useRef(0);
+  const mapVersion = useRef(0);
 
   const notify = useCallback((text) => {
     clearTimeout(toastTimer.current);
@@ -37,6 +39,14 @@ export default function App() {
       terrainVersion.current = res.body.version;
       setTerrain(res.body);
     }
+  }, []);
+
+  // NPC dots and portals of the current map; 404 while a new map is being read.
+  const loadMap = useCallback(async (version) => {
+    const res = await helper.api("GET", "/map");
+    if (version < mapVersion.current) return;
+    mapVersion.current = version;
+    setMapInfo(res.status === 200 ? res.body : null);
   }, []);
 
   const loadHunt = useCallback(async () => {
@@ -62,9 +72,10 @@ export default function App() {
         if (data.status === "connected") loadHunt();
       } else if (type === "state") setView(data);
       else if (type === "terrain" && data.version > terrainVersion.current) loadTerrain(data.version);
+      else if (type === "map" && data.version > mapVersion.current) loadMap(data.version);
       else if (type === "hunt") loadHunt();
     });
-  }, [loadHunt, loadTerrain]);
+  }, [loadHunt, loadTerrain, loadMap]);
 
   const command = useCallback(
     async (cmd, value) => {
@@ -195,7 +206,7 @@ export default function App() {
             onHunt={saveHunt}
           />}
         {tab === "hunt" && <HuntTab view={view} hunt={hunt} onHunt={saveHunt} />}
-        {tab === "map" && <MapTab view={view} terrain={terrain} />}
+        {tab === "map" && <MapTab view={view} terrain={terrain} info={view?.connected ? mapInfo : null} />}
         {tab === "logs" && <LogTab active={daemonUp} />}
       </main>
 

@@ -1,4 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { placeLabels } from "./labels.js";
+import { prepare, suggest } from "./suggest.js";
 import { Card, Row, Stepper, Switch } from "./ui.jsx";
 
 function Hero({ title }) {
@@ -49,6 +51,7 @@ export function DrillTab({ view, hunt, onSpacing, onDefense, onHunt }) {
           all="모든 아이템"
           only={settings.drill_item_filter ?? null}
           placeholder="아이템 이름 (예: 카오스 드릴)"
+          source="items"
           onChange={(drill_item_filter) => onHunt({ drill_item_filter })}
         />
       )}
@@ -99,6 +102,7 @@ export function HuntTab({ view, hunt, onHunt }) {
           all="모든 몬스터"
           only={settings.monster_filter ?? null}
           placeholder="몬스터 이름 (예: 코라퓨퓨)"
+          source="monsters"
           onChange={(monster_filter) => onHunt({ monster_filter })}
         />
       )}
@@ -108,6 +112,7 @@ export function HuntTab({ view, hunt, onHunt }) {
           all="모든 아이템"
           only={settings.item_filter ?? null}
           placeholder="아이템 이름 (예: 메로우의 아가미)"
+          source="items"
           onChange={(item_filter) => onHunt({ item_filter })}
         />
       )}
@@ -133,10 +138,61 @@ export function HuntTab({ view, hunt, onHunt }) {
 }
 
 // "All" switch; when off, only the names typed here count (exact match, all maps).
-function FilterCard({ title, all, only, placeholder, onChange }) {
+// Name lists for autocomplete (tools/import_names.py), loaded on first use as separate chunks.
+const NAME_LISTS = {
+  items: () => import("./data/items.json"),
+  monsters: () => import("./data/monsters.json"),
+};
+const loadedNames = {};
+
+function useNames(kind) {
+  const [names, setNames] = useState(() => (kind ? loadedNames[kind] ?? null : null));
+  useEffect(() => {
+    if (!kind) return undefined;
+    if (loadedNames[kind]) {
+      setNames(loadedNames[kind]);
+      return undefined;
+    }
+    let live = true;
+    NAME_LISTS[kind]().then((module) => {
+      loadedNames[kind] ??= prepare(module.default);
+      if (live) setNames(loadedNames[kind]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [kind]);
+  return kind ? names : null;
+}
+
+// The typed part of a suggestion in bold (spaces in the name are skipped when matching).
+function Highlight({ name, query }) {
+  const q = query.replace(/\s+/g, "").toLowerCase();
+  const at = [];
+  for (let i = 0; i < name.length; i++) if (!/\s/.test(name[i])) at.push(i);
+  const found = at.map((i) => name[i]).join("").toLowerCase().indexOf(q);
+  if (!q || found < 0) return name;
+  const start = at[found];
+  const end = at[found + q.length - 1] + 1;
+  return (
+    <>
+      {name.slice(0, start)}
+      <b>{name.slice(start, end)}</b>
+      {name.slice(end)}
+    </>
+  );
+}
+
+// "All" switch plus a name list. The field suggests up to five names from the DB;
+// Tab fills in the first one, a click adds it, Enter adds what is typed.
+function FilterCard({ title, all, only, placeholder, source, onChange }) {
   const [text, setText] = useState("");
-  const add = () => {
-    const name = text.trim();
+  const [focused, setFocused] = useState(false);
+  const pending = useRef(null); // a Tab completion waiting for the Hangul syllable to finish
+  const names = useNames(only != null ? source : null);
+  const options = useMemo(() => suggest(names, text, { exclude: only ?? [] }), [names, text, only]);
+  const add = (value = text) => {
+    const name = value.trim();
     setText("");
     if (name && !only.includes(name)) onChange([...only, name]);
   };
@@ -153,16 +209,48 @@ function FilterCard({ title, all, only, placeholder, onChange }) {
               maxLength={64}
               placeholder={placeholder}
               aria-label={placeholder}
+              aria-autocomplete="list"
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
               onChange={(e) => setText(e.target.value)}
+              onCompositionEnd={() => {
+                const value = pending.current;
+                pending.current = null;
+                if (value) setTimeout(() => setText(value), 0);
+              }}
               onKeyDown={(e) => {
+                if (e.key === "Tab" && options.length && options[0] !== text) {
+                  e.preventDefault();
+                  if (e.nativeEvent.isComposing) pending.current = options[0];
+                  else setText(options[0]);
+                }
                 // Enter while composing Hangul only finishes the syllable.
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+                if (e.key === "Escape") setText("");
               }}
             />
-            <button className="pill" disabled={!text.trim()} onClick={add}>
+            <button className="pill" disabled={!text.trim()} onClick={() => add()}>
               추가
             </button>
           </div>
+          {focused && options.length > 0 && (
+            <ul className="suggestions" role="listbox" aria-label={`${title} 추천`}>
+              {options.map((name, i) => (
+                <li
+                  key={name}
+                  role="option"
+                  aria-selected={i === 0}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => add(name)}
+                >
+                  <span>
+                    <Highlight name={name} query={text} />
+                  </span>
+                  {i === 0 && name !== text && <kbd>Tab</kbd>}
+                </li>
+              ))}
+            </ul>
+          )}
           {only.map((name) => (
             <Row key={name} label={name}>
               <button className="pill" aria-label={`${name} 빼기`} onClick={() => onChange(only.filter((n) => n !== name))}>
@@ -176,8 +264,8 @@ function FilterCard({ title, all, only, placeholder, onChange }) {
   );
 }
 
-// Map preview: walkable tiles, drill route, character and hunt route.
-export function MapTab({ view, terrain }) {
+// Map preview: walkable tiles, drill route, portals, NPCs, character and hunt route.
+export function MapTab({ view, terrain, info }) {
   const canvasRef = useRef(null);
   const baseRef = useRef(null);
 
@@ -234,6 +322,7 @@ export function MapTab({ view, terrain }) {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+    drawPlaces(ctx, info, at, ratio, canvas, view?.position);
     if (view?.position) {
       const [px, py] = at(view.position);
       ctx.fillStyle = "#ffffff";
@@ -245,7 +334,7 @@ export function MapTab({ view, terrain }) {
       ctx.arc(px, py, 4 * ratio, 0, Math.PI * 2);
       ctx.fill();
     }
-  }, [terrain, view?.position, view?.hunt?.route, view?.mode]);
+  }, [terrain, info, view?.position, view?.hunt?.route, view?.mode]);
 
   return (
     <>
@@ -256,6 +345,102 @@ export function MapTab({ view, terrain }) {
       </div>
     </>
   );
+}
+
+// Portals (purple, glowing: the drill route is already blue) and NPC dots (red; gray when the name is unknown),
+// then their labels placed so that they overlap as little as possible.
+function drawPlaces(ctx, info, at, ratio, canvas, player) {
+  if (!info) return;
+  const obstacles = [];
+  const items = [];
+  const font = `600 ${11 * ratio}px Pretendard, "Malgun Gothic", sans-serif`;
+  const portalFont = `700 ${12 * ratio}px Pretendard, "Malgun Gothic", sans-serif`;
+  const padX = 6 * ratio;
+  const height = 18 * ratio;
+
+  for (const portal of info.portals) {
+    const [l, t] = at(portal.area.slice(0, 2));
+    const [r, b] = at(portal.area.slice(2, 4));
+    const w = Math.max(r - l, 14 * ratio);
+    const h = Math.max(b - t, 14 * ratio);
+    const x = (l + r) / 2 - w / 2;
+    const y = (t + b) / 2 - h / 2;
+    ctx.save();
+    ctx.shadowColor = "rgba(167, 122, 255, 1)";
+    ctx.shadowBlur = 14 * ratio;
+    ctx.fillStyle = "rgba(146, 96, 255, 0.85)";
+    ctx.fillRect(x, y, w, h);
+    ctx.restore();
+    ctx.strokeStyle = "#ffffff";
+    ctx.lineWidth = 2 * ratio;
+    ctx.strokeRect(x, y, w, h);
+    const text = portal.destination_name ?? "포탈";
+    ctx.font = portalFont;
+    const item = {
+      kind: "portal",
+      text,
+      anchor: [x + w / 2, y + h / 2],
+      radius: Math.min(w, h) / 2,
+      w: ctx.measureText(text).width + padX * 2,
+      h: height,
+    };
+    items.push(item);
+    obstacles.push({ x, y, w, h, owner: item });
+  }
+  for (const npc of info.npcs) {
+    const [nx, ny] = at(npc.position);
+    const radius = 3.5 * ratio;
+    ctx.fillStyle = npc.name ? "#f04452" : "#7e7e87";
+    ctx.beginPath();
+    ctx.arc(nx, ny, radius, 0, Math.PI * 2);
+    ctx.fill();
+    const dot = { x: nx - radius, y: ny - radius, w: radius * 2, h: radius * 2 };
+    obstacles.push(dot);
+    if (!npc.name) continue;
+    ctx.font = font;
+    dot.owner = {
+      kind: "npc",
+      text: npc.name,
+      anchor: [nx, ny],
+      radius,
+      w: ctx.measureText(npc.name).width + padX * 2,
+      h: height,
+    };
+    items.push(dot.owner);
+  }
+  if (player) {
+    const [px, py] = at(player);
+    obstacles.push({ x: px - 6 * ratio, y: py - 6 * ratio, w: 12 * ratio, h: 12 * ratio });
+  }
+
+  // The gap leaves room for a short connector even when the label sits next to its dot.
+  const spots = placeLabels(items, { width: canvas.width, height: canvas.height, obstacles, gap: 9 * ratio });
+  items.forEach((item, i) => {
+    const spot = spots[i];
+    const portal = item.kind === "portal";
+    // Connector: from the marker's edge to the nearest point of the label.
+    const [ax, ay] = item.anchor;
+    const [cx, cy] = spot.end;
+    const length = Math.hypot(cx - ax, cy - ay);
+    if (length > item.radius) {
+      const sx = ax + ((cx - ax) / length) * item.radius;
+      const sy = ay + ((cy - ay) / length) * item.radius;
+      ctx.strokeStyle = portal ? "rgba(178, 140, 255, 0.95)" : "rgba(228, 228, 230, 0.7)";
+      ctx.lineWidth = 1.2 * ratio;
+      ctx.beginPath();
+      ctx.moveTo(sx, sy);
+      ctx.lineTo(cx, cy);
+      ctx.stroke();
+    }
+    ctx.fillStyle = portal ? "#8b5cf6" : "rgba(23, 23, 28, 0.85)";
+    ctx.beginPath();
+    ctx.roundRect(spot.x, spot.y, spot.w, spot.h, 6 * ratio);
+    ctx.fill();
+    ctx.font = portal ? portalFont : font;
+    ctx.fillStyle = portal ? "#ffffff" : "#e4e4e6";
+    ctx.textBaseline = "middle";
+    ctx.fillText(item.text, spot.x + padX, spot.y + spot.h / 2 + 0.5 * ratio);
+  });
 }
 
 const LINE = /^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d),\d+ (\w+)\s+\[[^\]]*\] (.*)$/;

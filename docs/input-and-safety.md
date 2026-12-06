@@ -4,7 +4,7 @@
 
 ## 내보내는 입력 (`win32/input.py` `Mouse`)
 - SendInput만 씁니다. 게임 창(또는 Magpie로 확대한 창)이 전경일 때만 입력하고, 아니면 `PermissionError`를 냅니다.
-- 클릭은 `navigation/geometry.py` `safe_point`(HUD를 뺀 월드 영역) 안에서만 합니다. 드릴 중에는 `allowed_click`이 맵이나 포탈 경계를 넘는 클릭을 거부합니다.
+- 클릭은 `navigation/geometry.py` `safe_point`(HUD를 뺀 월드 영역) 안에서만 합니다. 이동(`travel_job.py`)만 고정 HUD만 뺀 더 넓은 `travel_point`를 쓰고, 열린 인벤토리 창은 따로 피합니다. 드릴 중에는 `allowed_click`이 맵이나 포탈 경계를 넘는 클릭을 거부합니다.
 - 다른 플레이어 근처(`clear_of_players`)나 몬스터 위(`clear_of_monsters`)는 바닥 클릭 대상에서 뺍니다.
 - **최종 클릭 검사**(`Mouse.blocked`): 모든 클릭은 보내기 직전에 두 가지를 확인합니다.
   1. `Engine.click_blocked`(`click_guard`): NPC·펫·플레이어의 실제 영역(`clear_of_actors`) 안이거나, 포탈 영역(+16px)이거나, 포탈을 가로지르는 이동(`portal_click_blocked`)이면 거부합니다. 드릴과 사냥 모두 적용됩니다.

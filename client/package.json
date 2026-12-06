@@ -9,6 +9,7 @@
     "build": "vite build",
     "start": "vite build && electron .",
     "electron": "electron .",
+    "test": "node --test",
     "dist": "vite build && electron-builder --win nsis --publish never"
   },
   "devDependencies": {

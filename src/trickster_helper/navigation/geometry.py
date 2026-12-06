@@ -5,6 +5,22 @@ def safe_point(x, y, width, height):
     return 245 <= x <= width - 340 and 155 <= y <= height - 250
 
 
+def travel_point(x, y, width, height):
+    """World-click area for travel: the screen minus the fixed HUD.
+
+    ``safe_point`` keeps drill/hunt clicks near the centre. Travel must also
+    reach portals at the screen edge of small maps (the camera stops at the map
+    border: 아쿠아리스 여관's exit is at screen x 824..924). Measured at
+    1024x768 on 2026-12-06, anchored to the edges: status bars and party
+    (top 125 px), chat, quick slots and menu bar (bottom 135 px) and the quest
+    panel's default place on the right. Open windows (the inventory) are
+    avoided by the caller.
+    """
+    if not (16 <= x <= width - 16 and 125 <= y <= height - 135):
+        return False
+    return not (x >= width - 215 and height - 290 <= y <= height - 200)
+
+
 def clear_of_players(point, players):
     # Avoid both occupied ground and the visible body above another avatar's feet.
     return all(not (abs(point[0] - x) < 38 and y - 88 < point[1] < y + 28) for x, y in players)

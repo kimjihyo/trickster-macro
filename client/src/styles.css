@@ -358,6 +358,52 @@ button {
   height: 44px;
 }
 
+/* Autocomplete under a filter field: up to five names, the first one taken by Tab. */
+.suggestions {
+  list-style: none;
+  margin: -4px 22px 10px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--surface-2);
+}
+.suggestions li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-2);
+  font-size: 15px;
+  cursor: pointer;
+}
+.suggestions li span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggestions li b {
+  color: var(--blue);
+  font-weight: 700;
+}
+.suggestions li[aria-selected="true"],
+.suggestions li:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+.suggestions kbd {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: var(--text-3);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .stepper {
   display: flex;
   align-items: center;
@@ -441,13 +487,12 @@ button {
 .map {
   background: var(--surface);
   border-radius: var(--radius-card);
-  padding: 14px;
+  overflow: hidden;
   margin-bottom: 12px;
 }
 .map canvas {
   display: block;
   width: 100%;
-  border-radius: 12px;
   background: #121217;
 }
 
