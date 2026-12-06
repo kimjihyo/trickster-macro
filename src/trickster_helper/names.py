@@ -1,11 +1,12 @@
 """Monster and item names from trickster-db (data/monsters.json, data/items.json),
-and where monsters appear (data/monster_spawns.json).
+where monsters appear (data/monster_spawns.json) and where NPCs stand
+(data/npc_locations.json).
 
 The hunt and drill filters compare exact game names, so names coming from
 MCP are checked here: ``resolve`` maps a name typed with other spacing or
 case to the game's spelling, ``suggest`` ranks candidates the same way as the
-app's autocomplete (client/src/suggest.js). Regenerate the lists with
-tools/import_names.py.
+app's autocomplete (client/src/suggest.js). Regenerate the files with
+tools/import_trickster_db.py.
 """
 
 import json
@@ -93,6 +94,13 @@ class Spawns:
 @lru_cache(maxsize=1)
 def monster_spawns():
     return Spawns(json.loads((DATA / "monster_spawns.json").read_text(encoding="utf-8")))
+
+
+@lru_cache(maxsize=1)
+def npc_places():
+    """NPC name -> maps it is placed on, with its spots (client placement files)."""
+    entries = json.loads((DATA / "npc_locations.json").read_text(encoding="utf-8"))
+    return {e["name"]: e["maps"] for e in entries}
 
 
 @cache

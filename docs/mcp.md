@@ -21,8 +21,8 @@ Electron 앱 ──────────────────────�
 | `map_info` | `GET /map` | 지금 맵의 NPC 이름·좌표와 포탈 목적지·좌표. 좌표는 캐릭터 위치와 같은 맵 픽셀입니다 |
 | `go_to_map(name)` | `POST /travel {map}` → `GET /jobs/<id>` | 그 맵까지 포탈을 따라 걸어갑니다. 최대 5분 기다리고, 그보다 길면 `state: "running"`으로 먼저 답합니다(진행은 `status`의 `job`) |
 | `go_to_npc(name)` | `POST /travel {npc}` → `GET /jobs/<id>` | 그 NPC가 있는 맵까지 간 뒤 NPC 옆(56px 안)에 섭니다. 카운터 뒤처럼 바닥이 닿지 않는 NPC는 걸어갈 수 있는 가장 가까운 곳(160px 안)까지 갑니다. 말은 걸지 않습니다 |
-| `find_monster(name)` | (없음, 내장 데이터) | 몬스터가 나오는 맵과 레벨. trickster-db `monsters/catalog.json`에서 만든 `data/monster_spawns.json`(이름 1,384개, 이름이 같은 클라이언트 레코드는 합침) 기준이라 게임이 꺼져 있어도 됩니다. `source`: 일반(MonsterRegionInfo), 미션, 하르콘 수호전. 이름이 맞으면(공백·대소문자 무시) 그 몬스터만, 아니면 후보 5개 |
-| `find_npc(name)` | `GET /npcs` | NPC가 있는 맵. 게임 메모리의 맵별 사인 NPC 목록(`map_info.npc_maps`)을 NPC 이름 목록을 읽은 직후 한 번 읽어 둔 것입니다(게임 실행 중에만, 접속 직후 몇 초는 404). 이름 맞추기는 `find_monster`와 같습니다 |
+| `find_monster(name)` | (없음, 내장 데이터) | 몬스터가 나오는 맵과 레벨. trickster-db `trickster.sqlite`(`monsters`, `monster_locations`, `monster_location_evidence`)에서 만든 `data/monster_spawns.json`(이름 1,384개, 이름이 같은 클라이언트 레코드는 합침) 기준이라 게임이 꺼져 있어도 됩니다. `source`: 일반(MonsterRegionInfo), 미션, 하르콘 수호전. 이름이 맞으면(공백·대소문자 무시) 그 몬스터만, 아니면 후보 5개 |
+| `find_npc(name)` | `GET /npcs`(있으면) | NPC가 있는 맵과 맵 안의 배치 좌표(`positions`, 맵 픽셀). trickster-db `trickster.sqlite`(`npcs`, `npc_locations`)에서 만든 `data/npc_locations.json`(NPC 365명, 배치 1,651곳) 기준이라 게임이 꺼져 있어도 됩니다. 게임이 실행 중이면 게임 메모리의 맵별 사인 NPC 목록(`map_info.npc_maps`, NPC 이름을 읽은 직후 한 번 읽어 둔 것)도 합치고 `live: true`를 돌려줍니다. 게임 목록에만 있는 맵은 `positions`가 비어 있습니다. 클라이언트 배치 기준이라 퀘스트 진행이나 서버 이벤트에 따라 실제로는 없을 수 있습니다. 이름 맞추기는 `find_monster`와 같습니다 |
 | `filters` | `GET /hunt` | 필터 3개: `hunt_monsters`(잡을 몬스터), `hunt_items`(사냥 중 주울 아이템), `drill_items`(드릴 중 주울 아이템). `null`은 전부, `[]`는 아무것도 아님 |
 | `set_filters(hunt_monsters, hunt_items, drill_items, allow_unknown)` | `PUT /hunt` | 넘긴 필터만 바꿔 저장합니다. 실행 중인 사냥이나 드릴에도 바로 적용됩니다. 이름은 trickster-db 목록(`names.py`)과 공백·대소문자를 무시하고 맞춰 게임 표기로 고치고, 고친 것은 `corrected`에 알려 줍니다. 목록에 없는 이름이 하나라도 있으면 아무것도 바꾸지 않고 이름마다 후보 5개를 돌려줍니다. `allow_unknown: true`면 그대로 저장하고 `unknown`에 표시합니다 |
 | `start_hunt` / `start_drill` | `POST /command {cmd:"start"}` | 시작합니다. 이미 같은 모드면 그대로 둡니다(`activity`와 달리 토글하지 않음). 실행될 때까지 최대 4초 기다립니다 |
@@ -46,7 +46,7 @@ Electron 앱 ──────────────────────�
 - 결과(`GET /jobs/<id>`): `state`(queued/running/done/failed), `used`, `remaining`, `reason`, `candidates`, `items`.
 
 ## 이동 (`travel_job.py`, `navigation/world.py`)
-- 맵 연결은 `src/trickster_helper/data/map_graph.json`에 있습니다. 비공개 저장소 trickster-db의 `trickster-map-graph.json`에서 맵 이름과 걸어서 지나는 연결(`region_portal`, `door_portal`)만 남긴 것입니다(799개 맵, 1,116개 연결). 실행 중에 내려받지 않습니다. 갱신: `python tools/import_map_graph.py <trickster-map-graph.json>`.
+- 맵 연결은 `src/trickster_helper/data/map_graph.json`에 있습니다. 비공개 저장소 trickster-db의 `trickster.sqlite`(`map_nodes`, `map_edges`)에서 맵 이름과 걸어서 지나는 연결(`region_portal`, `door_portal`)만 남긴 것입니다(799개 맵, 1,116개 연결). 실행 중에 내려받지 않습니다. 갱신: `python tools/import_trickster_db.py <trickster-db 폴더>`.
 - 맵 번호는 메모리의 `map_index`와 같습니다. 2026-12-06 아쿠아리스(43) 포탈 6개와 여관(44) 출구가 메모리 값과 픽셀 단위로 같았습니다.
 - 경로는 포탈 수가 가장 적은 길입니다. 다른 층(`layer` ≠ 0) 포탈은 비용을 더 줍니다. NPC 순간이동과 귀환 아이템은 쓰지 않습니다.
 - 맵 하나를 지날 때마다:
