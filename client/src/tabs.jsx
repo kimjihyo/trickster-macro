@@ -1,5 +1,6 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { placeLabels } from "./labels.js";
+import { prepare, suggest } from "./suggest.js";
 import { Card, Row, Stepper, Switch } from "./ui.jsx";
 
 function Hero({ title }) {
@@ -50,6 +51,7 @@ export function DrillTab({ view, hunt, onSpacing, onDefense, onHunt }) {
           all="모든 아이템"
           only={settings.drill_item_filter ?? null}
           placeholder="아이템 이름 (예: 카오스 드릴)"
+          source="items"
           onChange={(drill_item_filter) => onHunt({ drill_item_filter })}
         />
       )}
@@ -100,6 +102,7 @@ export function HuntTab({ view, hunt, onHunt }) {
           all="모든 몬스터"
           only={settings.monster_filter ?? null}
           placeholder="몬스터 이름 (예: 코라퓨퓨)"
+          source="monsters"
           onChange={(monster_filter) => onHunt({ monster_filter })}
         />
       )}
@@ -109,6 +112,7 @@ export function HuntTab({ view, hunt, onHunt }) {
           all="모든 아이템"
           only={settings.item_filter ?? null}
           placeholder="아이템 이름 (예: 메로우의 아가미)"
+          source="items"
           onChange={(item_filter) => onHunt({ item_filter })}
         />
       )}
@@ -134,10 +138,61 @@ export function HuntTab({ view, hunt, onHunt }) {
 }
 
 // "All" switch; when off, only the names typed here count (exact match, all maps).
-function FilterCard({ title, all, only, placeholder, onChange }) {
+// Name lists for autocomplete (tools/import_names.py), loaded on first use as separate chunks.
+const NAME_LISTS = {
+  items: () => import("./data/items.json"),
+  monsters: () => import("./data/monsters.json"),
+};
+const loadedNames = {};
+
+function useNames(kind) {
+  const [names, setNames] = useState(() => (kind ? loadedNames[kind] ?? null : null));
+  useEffect(() => {
+    if (!kind) return undefined;
+    if (loadedNames[kind]) {
+      setNames(loadedNames[kind]);
+      return undefined;
+    }
+    let live = true;
+    NAME_LISTS[kind]().then((module) => {
+      loadedNames[kind] ??= prepare(module.default);
+      if (live) setNames(loadedNames[kind]);
+    });
+    return () => {
+      live = false;
+    };
+  }, [kind]);
+  return kind ? names : null;
+}
+
+// The typed part of a suggestion in bold (spaces in the name are skipped when matching).
+function Highlight({ name, query }) {
+  const q = query.replace(/\s+/g, "").toLowerCase();
+  const at = [];
+  for (let i = 0; i < name.length; i++) if (!/\s/.test(name[i])) at.push(i);
+  const found = at.map((i) => name[i]).join("").toLowerCase().indexOf(q);
+  if (!q || found < 0) return name;
+  const start = at[found];
+  const end = at[found + q.length - 1] + 1;
+  return (
+    <>
+      {name.slice(0, start)}
+      <b>{name.slice(start, end)}</b>
+      {name.slice(end)}
+    </>
+  );
+}
+
+// "All" switch plus a name list. The field suggests up to five names from the DB;
+// Tab fills in the first one, a click adds it, Enter adds what is typed.
+function FilterCard({ title, all, only, placeholder, source, onChange }) {
   const [text, setText] = useState("");
-  const add = () => {
-    const name = text.trim();
+  const [focused, setFocused] = useState(false);
+  const pending = useRef(null); // a Tab completion waiting for the Hangul syllable to finish
+  const names = useNames(only != null ? source : null);
+  const options = useMemo(() => suggest(names, text, { exclude: only ?? [] }), [names, text, only]);
+  const add = (value = text) => {
+    const name = value.trim();
     setText("");
     if (name && !only.includes(name)) onChange([...only, name]);
   };
@@ -154,16 +209,48 @@ function FilterCard({ title, all, only, placeholder, onChange }) {
               maxLength={64}
               placeholder={placeholder}
               aria-label={placeholder}
+              aria-autocomplete="list"
+              onFocus={() => setFocused(true)}
+              onBlur={() => setFocused(false)}
               onChange={(e) => setText(e.target.value)}
+              onCompositionEnd={() => {
+                const value = pending.current;
+                pending.current = null;
+                if (value) setTimeout(() => setText(value), 0);
+              }}
               onKeyDown={(e) => {
+                if (e.key === "Tab" && options.length && options[0] !== text) {
+                  e.preventDefault();
+                  if (e.nativeEvent.isComposing) pending.current = options[0];
+                  else setText(options[0]);
+                }
                 // Enter while composing Hangul only finishes the syllable.
                 if (e.key === "Enter" && !e.nativeEvent.isComposing) add();
+                if (e.key === "Escape") setText("");
               }}
             />
-            <button className="pill" disabled={!text.trim()} onClick={add}>
+            <button className="pill" disabled={!text.trim()} onClick={() => add()}>
               추가
             </button>
           </div>
+          {focused && options.length > 0 && (
+            <ul className="suggestions" role="listbox" aria-label={`${title} 추천`}>
+              {options.map((name, i) => (
+                <li
+                  key={name}
+                  role="option"
+                  aria-selected={i === 0}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => add(name)}
+                >
+                  <span>
+                    <Highlight name={name} query={text} />
+                  </span>
+                  {i === 0 && name !== text && <kbd>Tab</kbd>}
+                </li>
+              ))}
+            </ul>
+          )}
           {only.map((name) => (
             <Row key={name} label={name}>
               <button className="pill" aria-label={`${name} 빼기`} onClick={() => onChange(only.filter((n) => n !== name))}>

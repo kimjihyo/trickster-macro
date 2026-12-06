@@ -69,6 +69,7 @@ jobs:
         working-directory: client
         run: |
           npm ci
+          npm test
           npm run dist
 
       - name: Publish release
