@@ -178,7 +178,7 @@ ipcMain.handle("logs:save", async () => {
   }
 });
 // ---- updates: GitHub Releases (latest.yml) through electron-updater ------
-// state: idle | available | downloading | installing
+// state: idle | checking | available | downloading | installing
 let update = { state: "idle" };
 
 function setUpdate(next) {
@@ -206,8 +206,13 @@ function updateLog(level, ...args) {
 
 function initUpdater() {
   if (!app.isPackaged) {
-    // Dev aid: TRICKSTER_FAKE_UPDATE=1 shows the banner without a release.
-    if (FAKE_UPDATE) setTimeout(() => setUpdate({ state: "available", version: "9999.101.1" }), 1500);
+    // Dev aid: TRICKSTER_FAKE_UPDATE=1 shows checking, then the banner, without a release.
+    if (FAKE_UPDATE) {
+      setUpdate({ state: "checking" });
+      // TRICKSTER_FAKE_UPDATE=checking stays in the checking state.
+      if (FAKE_UPDATE !== "checking")
+        setTimeout(() => setUpdate({ state: "available", version: "9999.101.1" }), 1500);
+    }
     return;
   }
   autoUpdater.logger = {
@@ -218,11 +223,14 @@ function initUpdater() {
   };
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
+  autoUpdater.on("checking-for-update", () => setUpdate({ state: "checking" }));
+  autoUpdater.on("update-not-available", () => setUpdate({ state: "idle" }));
   autoUpdater.on("update-available", (info) => setUpdate({ state: "available", version: info.version }));
   autoUpdater.on("download-progress", (p) => setUpdate({ state: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", () => install());
   autoUpdater.on("error", (err) => {
     updateLog("ERROR", "update error:", err);
+    if (update.state === "checking") setUpdate({ state: "idle" });
     if (update.state === "downloading") setUpdate({ state: "available", error: String(err.message || err) });
   });
   let lastCheck = 0;
@@ -231,7 +239,16 @@ function initUpdater() {
   const check = (minGap = 0) => {
     if (update.state !== "idle" || Date.now() - lastCheck < minGap) return;
     lastCheck = Date.now();
-    autoUpdater.checkForUpdates().catch((err) => updateLog("ERROR", "check failed:", err));
+    setUpdate({ state: "checking" });
+    autoUpdater
+      .checkForUpdates()
+      .then((result) => {
+        if (update.state === "checking" && !result?.isUpdateAvailable) setUpdate({ state: "idle" });
+      })
+      .catch((err) => {
+        updateLog("ERROR", "check failed:", err);
+        if (update.state === "checking") setUpdate({ state: "idle" });
+      });
   };
   check();
   win.on("focus", () => check(5 * 60 * 1000));

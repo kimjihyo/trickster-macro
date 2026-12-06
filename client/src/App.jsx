@@ -149,12 +149,14 @@ export default function App() {
       </div>
 
       {update.state !== "idle" && (
-        <div className="update">
+        <div className={update.state === "checking" ? "update checking" : "update"}>
+          {update.state === "checking" && <i className="spinner" aria-hidden="true" />}
           <span>
+            {update.state === "checking" && "업데이트 확인 중"}
             {update.state === "available" && "새로운 업데이트가 있어요"}
             {update.state === "downloading" && `업데이트 받는 중 · ${update.percent ?? 0}%`}
             {update.state === "installing" && "설치 후 다시 시작해요"}
-            {update.version && <small>v{update.version}</small>}
+            {update.state !== "checking" && update.version && <small>v{update.version}</small>}
           </span>
           {update.state === "available" && <button onClick={helper.startUpdate}>업데이트하기</button>}
         </div>
