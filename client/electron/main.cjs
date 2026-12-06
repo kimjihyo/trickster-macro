@@ -70,6 +70,11 @@ function launchDaemon() {
 }
 
 async function connect({ allowLaunch }) {
+  // Dev aid: TRICKSTER_FAKE_OFFLINE=1 shows the offline sheet without a daemon.
+  if (!app.isPackaged && process.env.TRICKSTER_FAKE_OFFLINE) {
+    setStatus("offline");
+    return false;
+  }
   setStatus("connecting");
   for (let i = 0; i < 120; i++) {
     const candidate = readInfo();
@@ -183,18 +188,41 @@ function setUpdate(next) {
 
 const FAKE_UPDATE = !app.isPackaged && process.env.TRICKSTER_FAKE_UPDATE;
 
+// Update checks go to logs/updater.log, so 로그 다운로드 (the daemon zips the
+// logs folder) shows why a banner did or did not appear.
+const UPDATE_LOG = path.join(process.env.LOCALAPPDATA || "", "TricksterHelper", "logs", "updater.log");
+function updateLog(level, ...args) {
+  const text = args.map((a) => (a instanceof Error ? a.stack || a.message : String(a))).join(" ");
+  const line = `${new Date().toISOString()} ${level} v${app.getVersion()} ${text}
+`;
+  try {
+    fs.mkdirSync(path.dirname(UPDATE_LOG), { recursive: true });
+    if (fs.existsSync(UPDATE_LOG) && fs.statSync(UPDATE_LOG).size > 512 * 1024) fs.renameSync(UPDATE_LOG, `${UPDATE_LOG}.1`);
+    fs.appendFileSync(UPDATE_LOG, line);
+  } catch {
+    // logging must never break the app
+  }
+}
+
 function initUpdater() {
   if (!app.isPackaged) {
     // Dev aid: TRICKSTER_FAKE_UPDATE=1 shows the banner without a release.
     if (FAKE_UPDATE) setTimeout(() => setUpdate({ state: "available", version: "9999.101.1" }), 1500);
     return;
   }
+  autoUpdater.logger = {
+    info: (...a) => updateLog("INFO", ...a),
+    warn: (...a) => updateLog("WARN", ...a),
+    error: (...a) => updateLog("ERROR", ...a),
+    debug: () => {},
+  };
   autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = false;
   autoUpdater.on("update-available", (info) => setUpdate({ state: "available", version: info.version }));
   autoUpdater.on("download-progress", (p) => setUpdate({ state: "downloading", percent: Math.round(p.percent) }));
   autoUpdater.on("update-downloaded", () => install());
   autoUpdater.on("error", (err) => {
+    updateLog("ERROR", "update error:", err);
     if (update.state === "downloading") setUpdate({ state: "available", error: String(err.message || err) });
   });
   let lastCheck = 0;
@@ -203,7 +231,7 @@ function initUpdater() {
   const check = (minGap = 0) => {
     if (update.state !== "idle" || Date.now() - lastCheck < minGap) return;
     lastCheck = Date.now();
-    autoUpdater.checkForUpdates().catch(() => {});
+    autoUpdater.checkForUpdates().catch((err) => updateLog("ERROR", "check failed:", err));
   };
   check();
   win.on("focus", () => check(5 * 60 * 1000));
@@ -285,6 +313,10 @@ function createWindow() {
   }
 }
 
+// A source build must not share the installed app's single-instance lock
+// (keyed on userData), or launching one silently focuses the other.
+if (!app.isPackaged) app.setPath("userData", `${app.getPath("userData")}-dev`);
+
 if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
@@ -298,8 +330,11 @@ if (!app.requestSingleInstanceLock()) {
     createWindow();
     initUpdater();
   });
-  app.on("window-all-closed", () => {
+  // Closing the app ends the macro too: stop the daemon, then quit.
+  app.on("window-all-closed", async () => {
     if (stream) stream.abort();
-    app.quit(); // the daemon keeps running; the next client reconnects to it
+    stream = null;
+    if (info) await api("POST", "/command", { cmd: "shutdown" });
+    app.quit();
   });
 }
