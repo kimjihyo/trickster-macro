@@ -20,8 +20,9 @@ function headline(view, mode, idle) {
   return idle;
 }
 
-export function DrillTab({ view, onSpacing, onDefense }) {
+export function DrillTab({ view, hunt, onSpacing, onDefense, onHunt }) {
   const drill = view?.drill ?? {};
+  const settings = hunt?.settings;
   const active = view?.running && view?.mode === "drill";
   return (
     <>
@@ -42,6 +43,15 @@ export function DrillTab({ view, onSpacing, onDefense }) {
           />
         </Row>
       </Card>
+      {settings && (
+        <FilterCard
+          title="주울 아이템"
+          all="모든 아이템"
+          only={settings.drill_item_filter ?? null}
+          placeholder="아이템 이름 (예: 카오스 드릴)"
+          onChange={(drill_item_filter) => onHunt({ drill_item_filter })}
+        />
+      )}
     </>
   );
 }

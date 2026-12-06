@@ -252,7 +252,9 @@ class Hunter:
         return list(mobs) if only is None else [m for m in mobs if m.get("name") in only]
 
     def wanted_items(self, items):
-        only = self.settings.get("item_filter")
+        # While drilling, monster drops follow the drill's own item filter.
+        key = "drill_item_filter" if getattr(self.e, "mode", "hunt") == "drill" else "item_filter"
+        only = self.settings.get(key)
         return list(items) if only is None else [i for i in items if i.get("name") in only]
 
     def reset(self):

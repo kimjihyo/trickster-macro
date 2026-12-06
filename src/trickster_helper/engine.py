@@ -147,9 +147,10 @@ class Engine:
             return True
         self.loot_check_at = now + 0.04
         visible = self.scan_items(state, now)
+        # Unchosen drops (drill item filter) stay click obstacles via `visible`.
         items = [
             item
-            for item in self.drop_tracker.eligible(visible, now)
+            for item in self.drop_tracker.eligible(self.hunter.wanted_items(visible), now)
             if math.dist(item["position"], state["position"]) <= (160 if self.pending is None else 32)
         ]
         near = self.loot.nearby(items, state["position"])
@@ -796,7 +797,9 @@ class Engine:
             self.late_check_at = now + 0.10
             if (self.drop_tracker.scopes or self.drop_tracker.tracked) and any(
                 math.dist(i["position"], state["position"]) <= (160 if self.pending is None else 32)
-                for i in self.drop_tracker.eligible(self.scan_items(state, now), now)
+                for i in self.drop_tracker.eligible(
+                    self.hunter.wanted_items(self.scan_items(state, now)), now
+                )
             ):
                 self.begin_drill_pickup(now, late=True)
                 return

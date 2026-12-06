@@ -9,6 +9,12 @@
 4. 드릴이 끝나면 `LootCollector`로 드롭을 줍습니다. → [loot](loot.md)
 5. 다음 순회 지점(`Terrain.route`, 지그재그)까지 경로를 찾아 화면 안의 안전한 지점을 클릭합니다.
 
+## 아이템 필터 (`drill_item_filter`)
+- 자동드릴 탭의 **주울 아이템**에서 정합니다. 사냥의 `item_filter`와는 따로 저장합니다(설정 파일, `PUT /hunt`). `None`이면 전부 줍고, 목록이면 그 이름만 줍고, 빈 목록이면 아무것도 줍지 않습니다. 이름은 앞뒤 공백을 뺀 정확한 이름으로 비교합니다.
+- `collect_drill_drops`와 늦게 떨어진 드롭 확인(`late_check_at`)은 모두 `Hunter.wanted_items`를 거칩니다. 그래서 고르지 않은 드롭 때문에 줍기를 시작하지 않고, 바로 다음 발굴로 넘어갑니다. 고르지 않은 드롭도 클릭할 때 피할 장애물(`visible`)로는 계속 셉니다.
+- 드릴 중 방어로 잡은 몬스터의 드롭도, 드릴 모드에서는 `drill_item_filter`를 따릅니다(`wanted_items`가 `engine.mode`를 봅니다).
+- 한계: Z는 게임이 가까운 아이템부터 줍습니다. 고른 드롭 바로 옆에 다른 드롭이 있으면 그것도 주워질 수 있습니다.
+
 ## 기록
 `Engine.trace` → `drill-events.jsonl`. 드릴 클릭마다 결과가 하나씩 남습니다. `drill_done`(게이지 여부), `defer`(사유), `loot_walk`, `mode_tap`(D키 사유)입니다. 드릴 모드에서 클릭했는데 게이지 없이 대기로 돌아오면(`no_gauge`) 엔진은 완료로 셉니다. 이 경우 `helper.log`에도 남고, 개수는 `status.json`의 `drill_no_gauge_requests`에 쌓입니다. "드릴 없이 짧게 움직임" 같은 신고는 이 기록으로 줍기 이동인지, 게이지 없는 요청인지, 보류인지 구분합니다.
 

@@ -24,6 +24,8 @@ DEFAULTS = {
     # None = every monster / every item; a list = only those names.
     "monster_filter": None,
     "item_filter": None,
+    # Auto drill: drill drops and drops of monsters fought while drilling.
+    "drill_item_filter": None,
 }
 MAX_FILTER_NAMES = 200
 CAST_MODES = ("auto", "target", "instant", "ground", "self")
@@ -54,7 +56,7 @@ def validate_settings(settings):
             raise ValueError("HP/MP 비율은 0~100입니다.")
         out[key] = value
     out["max_monster_hp"] = max(0, int(settings.get("max_monster_hp", 0)))
-    for key in ("monster_filter", "item_filter"):
+    for key in ("monster_filter", "item_filter", "drill_item_filter"):
         value = settings.get(key)
         out[key] = names_list(value) if isinstance(value, list) else None
     for key, value in settings.get("skills", {}).items():

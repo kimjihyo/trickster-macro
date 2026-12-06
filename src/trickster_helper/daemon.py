@@ -302,7 +302,14 @@ class Daemon:
         return {
             "settings": {
                 k: settings[k]
-                for k in ("basic_attack", "hp_percent", "mp_percent", "monster_filter", "item_filter")
+                for k in (
+                    "basic_attack",
+                    "hp_percent",
+                    "mp_percent",
+                    "monster_filter",
+                    "item_filter",
+                    "drill_item_filter",
+                )
             },
             "skills": skill_rows(catalog, settings),
         }
@@ -310,7 +317,14 @@ class Daemon:
     def save_hunt(self, body):
         settings = load_settings()
         # Filters: names typed by the user, or None for everything.
-        for key in ("basic_attack", "hp_percent", "mp_percent", "monster_filter", "item_filter"):
+        for key in (
+            "basic_attack",
+            "hp_percent",
+            "mp_percent",
+            "monster_filter",
+            "item_filter",
+            "drill_item_filter",
+        ):
             if key in body:
                 settings[key] = body[key]
         for item in body.get("skills", []):

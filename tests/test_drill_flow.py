@@ -253,6 +253,38 @@ class DrillFlow(unittest.TestCase):
         self.assertIsNone(e.pending)
         self.assertEqual(e.index, 1)
 
+    def test_drill_item_filter_leaves_unchosen_drops(self):
+        e = self.make()
+        e.hunter.settings["drill_item_filter"] = ["카오스 드릴"]
+        self.tick(e, 10)
+        e.game.items = [dict(actor=8, id=2, name="강철조각", position=(512, 512))]
+        for t in (10.32, 10.46, 10.6, 10.8, 11.0):
+            self.tick(e, t)
+        self.assertNotIn(0x5A, e.mouse.keys)  # no pickup key
+        self.assertIsNone(e.loot)  # and no pickup loop restarted by the late check
+        self.assertTrue(e.mouse.clicks)  # drilling carried on
+        self.assertEqual(e.loot_skipped, 0)
+
+    def test_drill_item_filter_still_collects_chosen_drops(self):
+        e = self.make()
+        e.hunter.settings["drill_item_filter"] = ["카오스 드릴"]
+        self.tick(e, 10)
+        e.game.items = [
+            dict(actor=8, id=2, name="강철조각", position=(512, 512)),
+            dict(actor=9, id=3, name="카오스 드릴", position=(512, 512)),
+        ]
+        self.tick(e, 10.32)
+        self.assertEqual(e.mouse.keys, [0x5A])
+
+    def test_empty_drill_item_filter_collects_nothing(self):
+        e = self.make()
+        e.hunter.settings["drill_item_filter"] = []
+        self.tick(e, 10)
+        e.game.items = [dict(actor=8, id=2, name="카오스 드릴", position=(512, 512))]
+        for t in (10.32, 10.46, 10.6):
+            self.tick(e, t)
+        self.assertNotIn(0x5A, e.mouse.keys)
+
     def test_uncollectable_drop_skips_without_movement_or_pause(self):
         e = self.make()
         e.game.items = [dict(actor=8, id=2, position=(512, 512))]

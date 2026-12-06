@@ -757,6 +757,26 @@ class HuntFilterTests(unittest.TestCase):
         self.assertEqual(x.wanted_items(ground), [])  # filter on, nothing chosen: pick up nothing
 
 
+class DrillItemFilterSettingTests(unittest.TestCase):
+    def test_drill_and_hunt_keep_separate_item_filters(self):
+        from trickster_helper.hunt.settings import validate_settings
+
+        out = validate_settings(
+            dict(item_filter=["메로우의 아가미"], drill_item_filter=[" 카오스 드릴 ", ""])
+        )
+        self.assertEqual(out["drill_item_filter"], ["카오스 드릴"])
+        self.assertIsNone(validate_settings({})["drill_item_filter"])
+
+    def test_hunter_uses_the_filter_of_the_current_mode(self):
+        x = HuntTests().make()
+        x.settings.update(item_filter=["메로우의 아가미"], drill_item_filter=["카오스 드릴"])
+        items = [dict(name="메로우의 아가미"), dict(name="카오스 드릴")]
+        x.e.mode = "hunt"
+        self.assertEqual([i["name"] for i in x.wanted_items(items)], ["메로우의 아가미"])
+        x.e.mode = "drill"  # drops of monsters fought while drilling
+        self.assertEqual([i["name"] for i in x.wanted_items(items)], ["카오스 드릴"])
+
+
 class HuntPaceTests(unittest.TestCase):
     """Idle time found in the 2026-12-06 hunt logs (map 31, ~25 min)."""
 
