@@ -174,11 +174,10 @@ export default function App() {
         ))}
       </nav>
 
-      {connection !== "connected" && (
+      {connection === "connecting" && (
         <div className="banner">
-          <span className={connection === "offline" ? "dot off" : "dot"} />
-          {connection === "offline" ? "매크로 데몬에 연결할 수 없어요" : "매크로 데몬 연결 중"}
-          {connection === "offline" && <button onClick={() => helper.startDaemon()}>다시 시작</button>}
+          <span className="dot" />
+          매크로 데몬 연결 중
         </div>
       )}
 
@@ -190,6 +189,21 @@ export default function App() {
       </main>
 
       {toast && <div className="toast">{toast}</div>}
+
+      {connection === "offline" && (
+        <div className="scrim" role="dialog" aria-modal="true" aria-labelledby="offline-title">
+          <div className="sheet">
+            <h2 id="offline-title">매크로 데몬에 연결할 수 없어요</h2>
+            <p>다시 시작하면 관리자 권한을 한 번 물어봐요.</p>
+            <div className="sheet-actions">
+              <button className="gray" onClick={helper.close}>
+                닫기
+              </button>
+              <button onClick={() => helper.startDaemon()}>다시 시작</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <div className="cta">
         <button className={cta.secondary ? "secondary" : ""} disabled={cta.disabled || busy} onClick={cta.run}>
