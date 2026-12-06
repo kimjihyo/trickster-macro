@@ -267,7 +267,6 @@ class EngineRunTests(unittest.TestCase):
             "drill_health",
             "drill_health_events",
             "drill_wait_reason",
-            "overlay",
             "target_count",
             "surveyed_sites",
             "skipped",
@@ -276,7 +275,7 @@ class EngineRunTests(unittest.TestCase):
             "collecting",
             "loot_skipped",
             "mode_restores",
-            "overlay_pid",
+            "pid",
             "time",
             "position",
             "hunt_stage",
@@ -312,82 +311,6 @@ class EngineRunTests(unittest.TestCase):
             report = json.loads(log.read_text(encoding="utf-8"))
         self.assertFalse(report["running"])
         self.assertIn("no window", report["error"])
-
-
-class GuiSmokeTests(unittest.TestCase):
-    def setUp(self):
-        import tkinter as tk
-
-        try:
-            self.root = tk.Tk()
-        except tk.TclError as exc:
-            self.skipTest(f"no display: {exc}")
-        self.root.withdraw()
-        self.addCleanup(self.root.destroy)
-
-    def engine(self):
-        return SimpleNamespace(
-            commands=queue.Queue(),
-            events=queue.Queue(),
-            notify=lambda text: None,
-            mode="drill",
-            running=False,
-            input_guard=None,
-            overlay_info={},
-            hunt_editor_open=False,
-            hunt_editor_error="",
-            hunter=SimpleNamespace(skill_catalog=[]),
-        )
-
-    def test_overlay_buttons_queue_engine_commands(self):
-        import trickster_helper.ui.overlay
-
-        e = self.engine()
-        overlay = trickster_helper.ui.overlay.GameOverlay(self.root, e)
-        self.assertTrue(e.overlay_hwnd)
-        overlay.activity("drill")
-        overlay.activity("hunt", 3)
-        self.assertEqual(
-            [e.commands.get(), e.commands.get()], [("activity", ("drill", None)), ("activity", ("hunt", 3))]
-        )
-        overlay.update({"pickups": 1})
-        self.assertEqual(overlay.snapshot, {"pickups": 1})
-        overlay.set_visible(False)
-        self.assertFalse(overlay.visible)
-
-    def test_hunt_editor_opens_once(self):
-        import trickster_helper.ui.hunt_editor
-
-        e = self.engine()
-        trickster_helper.ui.hunt_editor.show_hunt_editor(self.root, e)
-        self.assertEqual(e.hunt_editor_error, "")
-        self.assertTrue(e.hunt_editor_open)
-        first = e.hunt_editor
-        trickster_helper.ui.hunt_editor.show_hunt_editor(self.root, e)
-        self.assertIs(e.hunt_editor, first)
-
-    def test_main_window_helpers(self):
-        from trickster_helper.ui import app
-
-        self.assertEqual(app.start_label("drill", {}), "자동 드릴 시작")
-        self.assertEqual(app.start_label("drill", {"running": True, "mode": "drill"}), "자동 드릴 정지")
-        self.assertEqual(app.start_label("hunt", {"running": True, "mode": "drill"}), "자동 사냥 시작")
-        hunt = dict(
-            mode="hunt", hunt_kills=3, pickups=2, hunt_visible_monsters=4, health=dict(hp=1, max_hp=2)
-        )
-        self.assertEqual(app.metrics_text(hunt), "사냥 3마리 · 수집 2 · 몬스터 4 · HP 1/2 · MP ?/?")
-        drill = dict(
-            mode="drill",
-            crazy_active=False,
-            pressure=12.0,
-            surveyed_sites=5,
-            target_count=1200,
-            skipped=1,
-            pickups=0,
-        )
-        self.assertEqual(
-            app.metrics_text(drill), "순회 확인 5/1,200곳 · 보류 1곳 · 수집 0 · 일반 게이지 12.0/200"
-        )
 
 
 if __name__ == "__main__":

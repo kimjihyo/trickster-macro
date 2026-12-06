@@ -1,7 +1,8 @@
 """Where settings and logs live.
 
-Settings: ``<repo>/data`` when run from source, next to the exe when frozen
-(PyInstaller's ``__file__`` points into a temporary folder deleted on exit).
+Settings: ``<repo>/data`` when run from source. When frozen, the daemon exe
+is unpacked by the client's portable exe into a temporary folder, so
+settings go to ``%LOCALAPPDATA%/TricksterHelper`` (beside the logs folder).
 
 Logs: the per-user application-data folder Windows programs normally use,
 ``%LOCALAPPDATA%/TricksterHelper/logs``, for source and exe alike, so users
@@ -15,16 +16,21 @@ from pathlib import Path
 
 APP_NAME = "TricksterHelper"
 FROZEN = bool(getattr(sys, "frozen", False))
-APP_DIR = Path(sys.executable).resolve().parent if FROZEN else Path(__file__).resolve().parents[2] / "data"
+
+
+def local_app_dir():
+    local = os.environ.get("LOCALAPPDATA")
+    return (Path(local) if local else Path.home() / "AppData" / "Local") / APP_NAME
 
 
 def default_log_dir():
     override = os.environ.get("TRICKSTER_HELPER_LOG_DIR")
     if override:
         return Path(override)
-    local = os.environ.get("LOCALAPPDATA")
-    base = Path(local) if local else Path.home() / "AppData" / "Local"
-    return base / APP_NAME / "logs"
+    return local_app_dir() / "logs"
+
+
+APP_DIR = local_app_dir() if FROZEN else Path(__file__).resolve().parents[2] / "data"
 
 
 LOG_DIR = default_log_dir()

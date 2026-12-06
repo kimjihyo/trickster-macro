@@ -8,21 +8,21 @@
 
 ## 사용법
 
-1. [Releases](../../releases/latest)에서 `TricksterHelper.exe`를 받아 실행합니다(관리자 권한 필요).
-2. 게임에 접속한 상태에서 **[자동 드릴 시작]** 또는 **[자동 사냥 시작]**을 누릅니다. 게임 안의 토글 패널로도 시작하고 멈출 수 있습니다.
+1. [Releases](../../releases/latest)에서 `TricksterHelper-Setup.exe`를 받아 설치합니다. 새 버전이 나오면 앱 위쪽에 **업데이트하기** 배너가 뜨고, 누르면 받아서 다시 시작합니다.
+2. 처음 실행하면 매크로 데몬을 띄우기 위해 관리자 권한(UAC)을 한 번 묻습니다. 게임에 접속한 상태에서 **자동드릴** 또는 **자동사냥** 탭의 하단 버튼을 누르면 게임 창으로 전환되며 시작합니다.
 3. 게임에서 **ESC**를 누르면 자동 드릴 / 사냥이 종료됩니다. 채팅(Enter), 메뉴 키, HUD 클릭은 잠시 멈춤으로 처리합니다.
-4. 사냥에 쓸 스킬과 회복 기준은 **[사냥 설정]**에서 정합니다.
+4. 사냥에 쓸 스킬과 회복약 기준은 **자동사냥** 탭에서 정합니다.
 
 ## 문제 신고
 
-**[로그 폴더 열기]**를 누르면 `%LOCALAPPDATA%\TricksterHelper\logs`가 열립니다. 그 안의 `helper.log`와 `status.json`(사냥 문제면 `hunt-events.jsonl`, 드릴 문제면 `drill-events.jsonl`도)을 함께 보내 주세요.
+**로그** 탭의 **로그 다운로드**로 받은 zip 파일을 보내 주세요(`%LOCALAPPDATA%\TricksterHelper\logs` 전체가 들어 있습니다).
 
 ## 개발
 
 ```powershell
 python -m unittest discover -s tests -t tests   # 테스트
 python -m ruff check src tests                  # 린트 (ruff format으로 포맷)
-scripts\start_helper.ps1                        # 소스에서 실행 (관리자 권한)
+cd client; npm install; npm start              # 클라이언트 실행 (데몬은 자동으로 관리자 권한 실행)
 ```
 
-Python 3.14 이상이 필요하고 런타임 의존성은 없습니다. 구조, 규칙, 작업 방법은 [AGENTS.md](AGENTS.md)를 보세요.
+데몬은 Python 3.14 이상, 런타임 의존성 없음. 클라이언트는 Node 22 + Electron + React(Vite)입니다. 구조, 규칙, 작업 방법은 [AGENTS.md](AGENTS.md)를 보세요.

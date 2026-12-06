@@ -1,0 +1,62 @@
+{
+  "name": "trickster-helper-client",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Trickster helper client (Electron + React). Talks to the macro daemon.",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "start": "vite build && electron .",
+    "electron": "electron .",
+    "dist": "vite build && electron-builder --win nsis --publish never"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^6.3.1",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "pretendard": "^1.3.9",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "vite": "^8.4.1"
+  },
+  "build": {
+    "appId": "local.trickster.helper",
+    "productName": "TricksterHelper",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "dist/**",
+      "electron/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../dist/TricksterDaemon.exe",
+        "to": "TricksterDaemon.exe"
+      }
+    ],
+    "win": {
+      "target": "nsis"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "runAfterFinish": true,
+      "artifactName": "TricksterHelper-Setup.exe",
+      "deleteAppDataOnUninstall": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "kimjihyo",
+        "repo": "trickster-macro",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}

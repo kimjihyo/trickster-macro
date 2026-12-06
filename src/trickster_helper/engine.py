@@ -1,9 +1,9 @@
 """Worker loop for auto-drill and auto-hunt.
 
 Reads the client with ReadProcessMemory and acts only through ordinary mouse
-and keyboard input. Started and stopped from the helper window or the in-game
-overlay; ESC in the game stops the current run. Requires the analyzed
-Trickster client and administrator rights.
+and keyboard input. Started and stopped from the Electron client through the
+daemon (``daemon.py``); ESC in the game stops the current run. Requires the
+analyzed Trickster client and administrator rights.
 """
 
 import math
@@ -48,6 +48,7 @@ from trickster_helper.navigation.geometry import (
 from trickster_helper.navigation.portal_escape import exit_waypoint, route_entry
 from trickster_helper.paths import STATUS_FILE
 from trickster_helper.win32.api import u
+from trickster_helper.win32.focus import bring_to_front
 from trickster_helper.win32.input import Mouse
 from trickster_helper.win32.process import find_game
 
@@ -96,8 +97,6 @@ class Engine:
         self.mode = "hunt"
         self.hunter = Hunter(self)
         self.input_guard = None
-        self.hunt_editor_open = False
-        self.hunt_editor_error = ""
         self.drop_tracker = DropTracker()
         self.loot_skipped = 0
         self.players = []
@@ -107,8 +106,6 @@ class Engine:
         self.session = time.time_ns()
         self.empty_requests = 0
         self.late_check_at = 0
-        self.overlay_info = {}
-        self.overlay_hwnd = 0
         self.loot_navigation = None
         self.items_cache = []
         self.items_cache_at = 0
@@ -977,19 +974,24 @@ class Engine:
             refusal=getattr(self.mouse, "last_refusal", None),
         )
 
-    def focus_game(self, timeout=1.0):
+    def focus_game(self, timeout=1.5):
         """Bring the game (or its Magpie scaled window) to the front.
 
-        Start buttons live in the helper's own window, which holds the focus
-        when clicked; Windows allows the foreground process to hand it over.
+        Start buttons live in the Electron client, so the daemon borrows the
+        foreground thread's input queue for the call (``win32/focus.py``).
         """
         if self.mouse.foreground():
             return True
-        u.SetForegroundWindow(self.mouse.scaled_window() or self.hwnd)
+        target = self.mouse.scaled_window() or self.hwnd
         deadline = time.monotonic() + timeout
+        next_try = 0
         while time.monotonic() < deadline:
             if self.mouse.foreground():
+                time.sleep(0.15)  # let the click that started us settle
                 return True
+            if time.monotonic() >= next_try:
+                bring_to_front(target)
+                next_try = time.monotonic() + 0.4
             time.sleep(0.03)
         return self.mouse.foreground()
 
@@ -1039,6 +1041,9 @@ class Engine:
             self.wait_or_pause("사냥 스킬 정보 읽는 중")
             self.hunter.inspect_skills(self.game.state())
             self.notify("사냥 스킬 정보를 읽었습니다. 사용 스킬을 설정하세요.")
+        elif cmd == "hunt_settings":
+            # From the client while possibly hunting: apply without pausing.
+            self.hunter.apply_settings(value)
         elif cmd == "hunt_apply":
             self.wait_or_pause("사냥 설정을 적용했습니다.")
             self.hunter.apply_settings(value)
@@ -1115,9 +1120,6 @@ class Engine:
             ),
             "drill_portal_escape": self.portal_escape["waypoint"] if self.portal_escape else None,
             "last_mouse_event": guard.last_mouse_event if guard else {},
-            "overlay": self.overlay_info,
-            "hunt_editor_open": self.hunt_editor_open,
-            "hunt_editor_error": self.hunt_editor_error,
             "target_count": len(self.targets),
             "surveyed_sites": self.index - len(self.deferred_targets),
             "skipped": self.skipped,
@@ -1134,7 +1136,7 @@ class Engine:
             "instant_attempts": self.instant_attempts,
             "mode_restores": self.mode_restores,
             "mode_restore_retries": self.mode_guard.retries,
-            "overlay_pid": os.getpid(),
+            "pid": os.getpid(),
             "time": time.time(),
             **state,
         }

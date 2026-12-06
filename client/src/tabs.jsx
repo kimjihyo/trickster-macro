@@ -1,0 +1,262 @@
+import React, { useEffect, useRef, useState } from "react";
+import { Card, Meter, Row, Stepper, Switch, Value, number } from "./ui.jsx";
+
+function Hero({ title }) {
+  return (
+    <div className="hero">
+      <div className="title">{title}</div>
+    </div>
+  );
+}
+
+function headline(view, mode, idle) {
+  if (!view?.connected) return "게임 연결 대기";
+  if (view.running && view.mode === mode)
+    return (
+      <>
+        {mode === "drill" ? "드릴" : "사냥"} <span className="accent">진행 중</span>
+      </>
+    );
+  return idle;
+}
+
+export function DrillTab({ view, onSpacing }) {
+  const drill = view?.drill ?? {};
+  const active = view?.running && view?.mode === "drill";
+  return (
+    <>
+      <Hero title={headline(view, "drill", "드릴 준비됨")} />
+      <Card>
+        <Row label="순회">
+          <Value>
+            {number(drill.surveyed)} <span style={{ color: "var(--text-3)" }}>/ {number(drill.targets)}</span>
+          </Value>
+        </Row>
+        <Row label="드릴 내구도">
+          <Value muted={drill.life == null}>{number(drill.life)}</Value>
+        </Row>
+        <Row label="수집">
+          <Value>{number(view?.pickups)}</Value>
+        </Row>
+        <Row label="자동 교체">
+          <Value>{number(drill.swaps)}회</Value>
+        </Row>
+      </Card>
+      <Card>
+        <Row label="발굴 간격">
+          <Stepper
+            value={drill.spacing ?? 32}
+            min={16}
+            max={128}
+            step={16}
+            unit="px"
+            disabled={!view?.connected || active}
+            onChange={onSpacing}
+          />
+        </Row>
+      </Card>
+    </>
+  );
+}
+
+export function HuntTab({ view, hunt, onHunt }) {
+  const health = view?.health ?? {};
+  const settings = hunt?.settings;
+  const skills = hunt?.skills ?? [];
+  return (
+    <>
+      <Hero title={headline(view, "hunt", "사냥 준비됨")} />
+      <Card>
+        <Row label="처치">
+          <Value>{number(view?.hunt?.kills)}</Value>
+        </Row>
+        <Row label="수집">
+          <Value>{number(view?.pickups)}</Value>
+        </Row>
+        <Meter label="HP" value={health.hp} max={health.max_hp} color="var(--red)" />
+        <Meter label="MP" value={health.mp} max={health.max_mp} color="var(--blue)" />
+      </Card>
+      {settings && (
+        <Card>
+          <Row label="기본 공격">
+            <Switch
+              label="기본 공격"
+              checked={settings.basic_attack}
+              onChange={(v) => onHunt({ basic_attack: v })}
+            />
+          </Row>
+          <Row label="HP 회복약">
+            <Stepper
+              value={Math.round(settings.hp_percent)}
+              min={0}
+              max={100}
+              step={5}
+              unit="%"
+              onChange={(v) => onHunt({ hp_percent: v })}
+            />
+          </Row>
+          <Row label="MP 회복약">
+            <Stepper
+              value={Math.round(settings.mp_percent)}
+              min={0}
+              max={100}
+              step={5}
+              unit="%"
+              onChange={(v) => onHunt({ mp_percent: v })}
+            />
+          </Row>
+        </Card>
+      )}
+      <Card title="스킬">
+        {skills.length === 0 && <div className="empty">퀵슬롯에 등록된 스킬이 없어요</div>}
+        {skills.map((s) => (
+          <div className="row" key={s.id}>
+            <div className="slot">F{s.slot}</div>
+            <div className="label">
+              {s.name}
+              <small>Lv.{s.level}</small>
+            </div>
+            <Switch
+              label={s.name}
+              checked={s.enabled}
+              onChange={(v) => onHunt({ skills: [{ id: s.id, enabled: v }] })}
+            />
+          </div>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+// Map preview: walkable tiles, drill route, character and hunt route.
+export function MapTab({ view, terrain }) {
+  const canvasRef = useRef(null);
+  const baseRef = useRef(null);
+
+  useEffect(() => {
+    if (!terrain) {
+      baseRef.current = null;
+      return;
+    }
+    const { width, height } = terrain;
+    const cells = Uint8Array.from(atob(terrain.cells), (ch) => ch.charCodeAt(0));
+    const base = document.createElement("canvas");
+    base.width = width;
+    base.height = height;
+    const ctx = base.getContext("2d");
+    const image = ctx.createImageData(width, height);
+    for (let i = 0; i < cells.length; i++) {
+      if (cells[i] !== 0) continue;
+      image.data.set([43, 49, 61, 255], i * 4);
+    }
+    for (const [x, y] of terrain.targets) {
+      if (x >= 0 && y >= 0 && x < width && y < height) image.data.set([49, 130, 246, 255], (y * width + x) * 4);
+    }
+    ctx.putImageData(image, 0, 0);
+    baseRef.current = base;
+  }, [terrain]);
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const base = baseRef.current;
+    if (!canvas) return;
+    const ratio = window.devicePixelRatio || 1;
+    const cssWidth = canvas.clientWidth;
+    const cssHeight = base ? Math.min(460, Math.round((cssWidth * base.height) / base.width)) : 240;
+    canvas.style.height = `${cssHeight}px`;
+    canvas.width = Math.round(cssWidth * ratio);
+    canvas.height = Math.round(cssHeight * ratio);
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    if (!base) return;
+    const scale = Math.min(canvas.width / base.width, canvas.height / base.height);
+    const ox = (canvas.width - base.width * scale) / 2;
+    const oy = (canvas.height - base.height * scale) / 2;
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(base, ox, oy, base.width * scale, base.height * scale);
+    const at = ([x, y]) => [ox + (x / 16) * scale, oy + (y / 16) * scale];
+    const route = view?.mode === "hunt" ? view?.hunt?.route ?? [] : [];
+    if (view?.position && route.length) {
+      ctx.strokeStyle = "#f0679e";
+      ctx.lineWidth = 2 * ratio;
+      ctx.setLineDash([4 * ratio, 3 * ratio]);
+      ctx.beginPath();
+      ctx.moveTo(...at(view.position));
+      for (const p of route) ctx.lineTo(...at(p));
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (view?.position) {
+      const [px, py] = at(view.position);
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(px, py, 5.5 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ffcc33";
+      ctx.beginPath();
+      ctx.arc(px, py, 4 * ratio, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }, [terrain, view?.position, view?.hunt?.route, view?.mode]);
+
+  return (
+    <>
+      <Hero title={view?.map != null ? `맵 ${view.map}` : "미니맵"} />
+      <div className="map">
+        <canvas ref={canvasRef} style={terrain ? undefined : { display: "none" }} />
+        {!terrain && <div className="empty">아직 읽은 지도가 없어요</div>}
+      </div>
+      <Card>
+        <Row label="순회 지점">
+          <Value>{number(view?.drill?.targets)}</Value>
+        </Row>
+        <Row label="현재 위치">
+          <Value muted>{view?.position ? `${view.position[0]}, ${view.position[1]}` : "—"}</Value>
+        </Row>
+      </Card>
+    </>
+  );
+}
+
+const LINE = /^\d{4}-\d\d-\d\d (\d\d:\d\d:\d\d),\d+ (\w+)\s+\[[^\]]*\] (.*)$/;
+
+export function LogTab({ active }) {
+  const [lines, setLines] = useState([]);
+  useEffect(() => {
+    if (!active) return undefined;
+    let alive = true;
+    const load = async () => {
+      const res = await window.helper.api("GET", "/logs?lines=200");
+      if (alive && res.status === 200) setLines(res.body.lines);
+    };
+    load();
+    const timer = setInterval(load, 2000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [active]);
+
+  const rows = [];
+  for (const raw of lines) {
+    const m = LINE.exec(raw);
+    if (m) rows.push({ time: m[1], level: m[2], text: m[3] });
+    else if (rows.length && raw.trim()) rows[rows.length - 1].text += `\n${raw}`;
+  }
+  rows.reverse();
+
+  return (
+    <Card>
+      {rows.length === 0 && <div className="empty">기록이 없어요</div>}
+      {rows.slice(0, 150).map((r, i) => (
+        <div
+          key={`${r.time}-${i}`}
+          className={`log-row ${r.level === "WARNING" ? "warn" : ["ERROR", "CRITICAL"].includes(r.level) ? "error" : ""}`}
+        >
+          <time>{r.time}</time>
+          <p>{r.text.split("\n")[0]}</p>
+        </div>
+      ))}
+    </Card>
+  );
+}

@@ -115,8 +115,9 @@ class ControlTests(unittest.TestCase):
         )
         engine.toggle = lambda trial=None: focused.append(("toggle", trial))
         engine.world = engine.map_index = None
-        with patch.object(
-            engine_module, "u", SimpleNamespace(SetForegroundWindow=lambda hwnd: focused.append(hwnd))
+        with (
+            patch.object(engine_module, "bring_to_front", lambda hwnd: focused.append(hwnd)),
+            patch.object(engine_module.time, "sleep"),
         ):
             engine.start_activity("drill", None)
         self.assertEqual(focused, [77, ("toggle", None)])
@@ -130,11 +131,13 @@ class ControlTests(unittest.TestCase):
         calls = []
         engine.toggle = lambda trial=None: calls.append("toggle")
         with (
-            patch.object(engine_module, "u", SimpleNamespace(SetForegroundWindow=calls.append)),
+            patch.object(engine_module, "bring_to_front", calls.append),
             patch.object(engine_module.time, "sleep"),
         ):
             engine.start_activity("drill", None)
-        self.assertEqual(calls, [99])  # the Magpie scaled window is focused, toggle never runs
+        # the Magpie scaled window is focused (retried), toggle never runs
+        self.assertTrue(calls)
+        self.assertEqual(set(calls), {99})
         self.assertIn("게임 창을 앞으로 가져오지 못했습니다", engine.text)
 
     def test_running_mode_button_pauses(self):

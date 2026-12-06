@@ -13,6 +13,7 @@
 | 주제 | 노트 | 코드 |
 |---|---|---|
 | 전체 구조, 스레드, 데이터 흐름 | [architecture](docs/architecture.md) | `src/trickster_helper/` |
+| 데몬 API, Electron 클라이언트 | [architecture](docs/architecture.md#데몬과-클라이언트) | `daemon.py`, `client/` |
 | 메모리 구조와 검증 | [game-memory](docs/game-memory.md) | `game/`, `win32/process.py` |
 | 자동 드릴 (게이지, phase, 방어, 포탈) | [drill](docs/drill.md) | `engine.py`, `drill/`, `navigation/` |
 | 자동 사냥 (대상 선택, 스킬, 설정) | [hunt](docs/hunt.md) | `hunt/` |

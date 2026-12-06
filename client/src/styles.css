@@ -1,0 +1,477 @@
+/* Dark theme modelled on the Toss app (reference screenshots, 1125×2436 → 375×812). */
+:root {
+  --bg: #17171c;
+  --surface: #202027;
+  --surface-2: #2c2c35;
+  --line: #2a2a32;
+  --text: #ffffff;
+  --text-2: #c3c3c6;
+  --text-3: #7e7e87;
+  --text-4: #56565e;
+  --blue: #3182f6;
+  --blue-press: #1b64da;
+  --blue-weak: #1e2a42;
+  --blue-text: #4c9aff;
+  --red: #f04452;
+  --orange: #ff9f40;
+  --green: #2fca73;
+  --radius-card: 22px;
+  --radius-button: 16px;
+  font-family: "Pretendard Variable", Pretendard, "Malgun Gothic", sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.02em;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  user-select: none;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+}
+
+.app {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+/* Window chrome: frameless, draggable strip with minimise / close. */
+.titlebar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  height: 40px;
+  padding: 0 8px;
+  -webkit-app-region: drag;
+}
+.titlebar button {
+  width: 32px;
+  height: 28px;
+  border-radius: 8px;
+  color: var(--text-3);
+  display: grid;
+  place-items: center;
+}
+.titlebar button:hover {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.titlebar .version {
+  margin-right: auto;
+  padding-left: 16px;
+  font-size: 12px;
+  color: var(--text-4);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Update callout (Toss "새 내역 10건 +"). */
+.update {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 0 20px 14px;
+  padding: 0 8px 0 18px;
+  min-height: 60px;
+  border-radius: 16px;
+  background: var(--blue-weak);
+  color: var(--blue-text);
+  font-size: 15px;
+  font-weight: 600;
+}
+.update span {
+  flex: 1;
+  font-variant-numeric: tabular-nums;
+}
+.update small {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-3);
+}
+.update button {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+  background: var(--blue);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 600;
+}
+.update button:hover {
+  background: var(--blue-press);
+}
+
+/* Large text tabs (Toss 증권 "시장 뉴스 커뮤니티 리서치"). */
+.tabs {
+  flex: none;
+  display: flex;
+  gap: 18px;
+  padding: 4px 24px 14px;
+  -webkit-app-region: drag;
+}
+.tab {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--text-4);
+  padding: 0;
+  transition: color 0.15s;
+}
+.tab[aria-selected="true"] {
+  color: var(--text);
+}
+.tab:hover {
+  color: var(--text-2);
+}
+.tab[aria-selected="true"]:hover {
+  color: var(--text);
+}
+
+.banner {
+  margin: 0 20px 10px;
+  padding: 12px 16px;
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text-2);
+  font-size: 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.banner .dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--orange);
+  flex: none;
+}
+.banner .dot.off {
+  background: var(--red);
+}
+.banner button {
+  margin-left: auto;
+  color: var(--blue-text);
+  font-weight: 600;
+}
+
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 0 20px 160px;
+  scrollbar-width: none;
+}
+.content::-webkit-scrollbar {
+  display: none;
+}
+
+/* Headline block above the cards. */
+.hero {
+  padding: 6px 4px 18px;
+}
+.hero .eyebrow {
+  font-size: 15px;
+  color: var(--text-3);
+  margin-bottom: 6px;
+}
+.hero .title {
+  font-size: 26px;
+  font-weight: 700;
+  line-height: 1.32;
+  word-break: keep-all;
+}
+.hero .title .accent {
+  color: var(--blue-text);
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  padding: 8px 0;
+  margin-bottom: 12px;
+}
+.card-title {
+  padding: 14px 22px 6px;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  min-height: 56px;
+  padding: 0 22px;
+  gap: 12px;
+}
+.row .label {
+  flex: 1;
+  font-size: 16px;
+  color: var(--text-2);
+  min-width: 0;
+}
+.row .label small {
+  display: block;
+  font-size: 13px;
+  color: var(--text-3);
+  margin-top: 2px;
+}
+.row .value {
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.row .value.muted {
+  color: var(--text-3);
+  font-weight: 500;
+}
+
+/* Gray pill button (Toss "송금"). */
+.pill {
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 15px;
+  font-weight: 600;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 10px;
+}
+.pill:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.stepper button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  color: var(--text-2);
+  font-size: 20px;
+  line-height: 1;
+}
+.stepper button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+.stepper .amount {
+  min-width: 64px;
+  text-align: center;
+  font-size: 17px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.switch {
+  position: relative;
+  width: 50px;
+  height: 30px;
+  border-radius: 15px;
+  background: var(--surface-2);
+  transition: background 0.2s;
+  flex: none;
+}
+.switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: #fff;
+  transition: transform 0.2s;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
+}
+.switch[aria-checked="true"] {
+  background: var(--blue);
+}
+.switch[aria-checked="true"]::after {
+  transform: translateX(20px);
+}
+.switch:disabled {
+  opacity: 0.4;
+}
+
+.slot {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  display: grid;
+  place-items: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--text-2);
+  flex: none;
+}
+
+.bar {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--surface-2);
+  overflow: hidden;
+  margin-top: 8px;
+}
+.bar > i {
+  display: block;
+  height: 100%;
+  border-radius: 4px;
+  transition: width 0.3s;
+}
+
+.empty {
+  padding: 22px;
+  color: var(--text-3);
+  font-size: 15px;
+  text-align: center;
+}
+
+.meter {
+  padding: 12px 22px 14px;
+}
+.meter-head {
+  display: flex;
+  justify-content: space-between;
+  font-size: 16px;
+  color: var(--text-2);
+}
+.meter-value {
+  color: var(--text-3);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Minimap */
+.map {
+  background: var(--surface);
+  border-radius: var(--radius-card);
+  padding: 14px;
+  margin-bottom: 12px;
+}
+.map canvas {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  background: #121217;
+}
+
+/* Log list (Toss 거래내역 rows). */
+.log-row {
+  display: flex;
+  gap: 14px;
+  padding: 12px 22px;
+  align-items: baseline;
+}
+.log-row time {
+  flex: none;
+  width: 58px;
+  color: var(--text-3);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.log-row p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.45;
+  color: var(--text-2);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+.log-row.warn p {
+  color: var(--orange);
+}
+.log-row.error p {
+  color: var(--red);
+}
+
+/* Bottom fixed action (Toss "옮기기"). */
+.cta {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 28px 20px 24px;
+  background: linear-gradient(to bottom, rgba(23, 23, 28, 0), var(--bg) 34%);
+  pointer-events: none;
+}
+.cta button {
+  pointer-events: auto;
+  width: 100%;
+  height: 56px;
+  border-radius: var(--radius-button);
+  background: var(--blue);
+  color: #fff;
+  font-size: 17px;
+  font-weight: 600;
+  transition:
+    background 0.15s,
+    transform 0.1s;
+}
+.cta button:active {
+  transform: scale(0.98);
+}
+.cta button:hover {
+  background: var(--blue-press);
+}
+.cta button.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+.cta-note {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 14px;
+  color: var(--text-3);
+}
+.cta button:disabled {
+  background: var(--surface);
+  color: var(--text-4);
+  cursor: default;
+  transform: none;
+}
+
+.toast {
+  position: absolute;
+  left: 20px;
+  right: 20px;
+  bottom: 124px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: #3a3a44;
+  color: var(--text);
+  font-size: 15px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+  animation: rise 0.2s ease-out;
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}

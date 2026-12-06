@@ -81,6 +81,7 @@ def validate_settings(settings):
 
 def save_settings(settings):
     out = validate_settings(settings)
+    SETTINGS.parent.mkdir(parents=True, exist_ok=True)
     tmp = SETTINGS.with_suffix(".tmp")
     tmp.write_text(json.dumps(out, ensure_ascii=False, indent=2), encoding="utf-8")
     tmp.replace(SETTINGS)

@@ -15,3 +15,8 @@ data/*.tmp
 # Pre-restructure folders still written by an already-running old helper.
 outputs/
 work/
+
+# Electron client build output
+client/node_modules/
+client/dist/
+client/release/

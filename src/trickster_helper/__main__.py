@@ -1,6 +1,8 @@
-"""``python -m trickster_helper``: start the drill / hunt helper."""
+"""``python -m trickster_helper``: start the background macro daemon."""
 
-from trickster_helper.ui.app import run
+import sys
+
+from trickster_helper.daemon import main
 
 if __name__ == "__main__":
-    run()
+    sys.exit(main())

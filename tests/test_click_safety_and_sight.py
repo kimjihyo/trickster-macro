@@ -52,21 +52,6 @@ class ClickGeometryTests(unittest.TestCase):
         self.assertFalse(sight_clear(terrain, (5, 9), (8, 9)))  # prop in between
 
 
-class OverlayPlacementTests(unittest.TestCase):
-    def test_panel_ends_above_the_click_zone_at_any_scale(self):
-        from trickster_helper.navigation.geometry import safe_point
-        from trickster_helper.ui.overlay import OVERLAY_SIZE, overlay_origin
-
-        for left, top, width, height in [(0, 0, 1024, 768), (100, 200, 1536, 1152), (500, 100, 2048, 1536)]:
-            x, y = overlay_origin(left, left + width, top, top + height, 768)
-            panel_bottom = y + OVERLAY_SIZE[1]
-            first_click_row = top + 155 * height / 768
-            self.assertLessEqual(panel_bottom, first_click_row)
-            self.assertGreaterEqual(y, top)
-            self.assertFalse(safe_point(512, (panel_bottom - 1 - top) * 768 / height, 1024, 768))
-            self.assertEqual(x, round(left + (width - OVERLAY_SIZE[0]) / 2))
-
-
 class ApproachTileTests(unittest.TestCase):
     def walled(self):
         # Thin wall at x=34 (gap at the bottom). The monster stands on a prop column
