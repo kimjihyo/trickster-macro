@@ -19,6 +19,14 @@ class FakeDaemon:
         self.states = list(states or [dict(connected=True, running=False, mode="hunt", message="대기")])
         self.jobs = list(jobs or [])
         self.map = {}
+        self.npc_maps = [
+            dict(map=43, map_name="고스트블루 타운 - 아쿠아리스", npcs=["돈 주반니", "파치"]),
+            dict(map=44, map_name="아쿠아리스 여관", npcs=["소피아", "스탠 선장님"]),
+            dict(map=1, map_name="메갈로폴리스 광장", npcs=["파치"]),
+        ]
+        self.hunt = dict(
+            basic_attack=True, monster_filter=None, item_filter=["500 겔더 쿠폰"], drill_item_filter=[]
+        )
 
     def request(self, method, path, body=None, timeout=5):
         self.calls.append((method, path, body))
@@ -30,6 +38,12 @@ class FakeDaemon:
             return self.jobs.pop(0) if len(self.jobs) > 1 else self.jobs[0]
         if path == "/map":
             return self.map
+        if path == "/npcs":
+            return {"maps": self.npc_maps}
+        if path == "/hunt":
+            if method == "PUT":
+                self.hunt.update(body)
+            return {"settings": dict(self.hunt), "skills": []}
         return {"ok": True}
 
 
@@ -85,6 +99,10 @@ class ProtocolTests(unittest.TestCase):
                 "map_info",
                 "go_to_map",
                 "go_to_npc",
+                "find_monster",
+                "find_npc",
+                "filters",
+                "set_filters",
                 "start_hunt",
                 "start_drill",
                 "stop",
@@ -240,6 +258,84 @@ class ToolTests(unittest.TestCase):
         self.assertTrue(error)
         self.assertIn("돈 주반니", result)
         self.assertEqual(daemon.calls[0], ("POST", "/travel", {"npc": "주반"}))
+
+    def test_find_monster_answers_from_the_bundled_spawn_list(self):
+        daemon = FakeDaemon()
+        result, error = call(server(daemon), "find_monster", {"name": "바다 전갈"})
+        self.assertFalse(error, result)
+        self.assertTrue(result["exact"])
+        scorpion = result["monsters"][0]
+        self.assertEqual(scorpion["name"], "바다전갈")
+        self.assertIn(
+            {"map": 13, "map_name": "데저트해안 필드3 - 아누비스 사상", "source": "일반"}, scorpion["maps"]
+        )
+        self.assertEqual(daemon.calls, [])  # no game needed
+
+    def test_find_monster_without_a_match_is_an_error(self):
+        self.assertTrue(call(server(FakeDaemon()), "find_monster", {"name": "없는몬스터이름"})[1])
+
+    def test_find_npc_lists_every_map_with_that_npc(self):
+        result, error = call(server(FakeDaemon()), "find_npc", {"name": "파치"})
+        self.assertFalse(error, result)
+        self.assertTrue(result["exact"])
+        self.assertEqual(
+            result["npcs"],
+            [
+                dict(
+                    name="파치",
+                    maps=[
+                        dict(map=43, map_name="고스트블루 타운 - 아쿠아리스"),
+                        dict(map=1, map_name="메갈로폴리스 광장"),
+                    ],
+                )
+            ],
+        )
+
+    def test_find_npc_partial_names_and_misses(self):
+        result, error = call(server(FakeDaemon()), "find_npc", {"name": "선장"})
+        self.assertFalse(error)
+        self.assertFalse(result["exact"])
+        self.assertEqual([n["name"] for n in result["npcs"]], ["스탠 선장님"])
+        self.assertTrue(call(server(FakeDaemon()), "find_npc", {"name": "없는 사람"})[1])
+
+    def test_filters_reads_the_hunt_and_drill_filters(self):
+        result, error = call(server(FakeDaemon()), "filters")
+        self.assertFalse(error)
+        self.assertEqual(result, {"hunt_monsters": None, "hunt_items": ["500 겔더 쿠폰"], "drill_items": []})
+
+    def test_set_filters_saves_game_names_and_leaves_omitted_filters(self):
+        daemon = FakeDaemon()
+        result, error = call(
+            server(daemon), "set_filters", {"hunt_monsters": ["코라퓨퓨", " 코라 퓨퓨 "], "drill_items": None}
+        )
+        self.assertFalse(error, result)
+        self.assertEqual(
+            daemon.calls[-1], ("PUT", "/hunt", {"monster_filter": ["코라퓨퓨"], "drill_item_filter": None})
+        )
+        self.assertEqual(result["hunt_monsters"], ["코라퓨퓨"])
+        self.assertEqual(result["hunt_items"], ["500 겔더 쿠폰"])  # untouched
+        self.assertIsNone(result["drill_items"])
+        self.assertEqual(result["corrected"], {" 코라 퓨퓨 ": "코라퓨퓨"})
+
+    def test_set_filters_refuses_unknown_names_with_candidates(self):
+        daemon = FakeDaemon()
+        result, error = call(server(daemon), "set_filters", {"hunt_items": ["500 겔더 쿠폰", "500 겔더"]})
+        self.assertTrue(error)
+        self.assertIn("500 겔더 쿠폰", result)  # a candidate for "500 겔더"
+        self.assertNotIn("PUT", [c[0] for c in daemon.calls])
+
+    def test_set_filters_can_force_names_missing_from_the_db(self):
+        daemon = FakeDaemon()
+        result, error = call(
+            server(daemon), "set_filters", {"hunt_items": ["새 이벤트 상자"], "allow_unknown": True}
+        )
+        self.assertFalse(error, result)
+        self.assertEqual(daemon.hunt["item_filter"], ["새 이벤트 상자"])
+        self.assertEqual(result["unknown"], ["새 이벤트 상자"])
+
+    def test_set_filters_needs_a_filter_and_lists_of_names(self):
+        self.assertTrue(call(server(FakeDaemon()), "set_filters", {})[1])
+        self.assertTrue(call(server(FakeDaemon()), "set_filters", {"hunt_items": "500 겔더 쿠폰"})[1])
 
     def test_unknown_tool_and_bad_arguments_are_errors(self):
         srv = server(FakeDaemon())

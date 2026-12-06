@@ -1,5 +1,6 @@
 """Engine.tick paths not covered by test_drill_flow: crazy bonus and re-routing."""
 
+import math
 import unittest
 
 import _bootstrap  # noqa: F401  (sets sys.path and a temp log dir)
@@ -81,6 +82,39 @@ class RouteChoiceTests(unittest.TestCase):
         case.tick(e, 10)
         self.assertEqual((e.index, e.skipped), (1, 1))
         self.assertEqual(e.mouse.clicks, [])
+
+    def setup_open(self, targets, position, width=64, height=32):
+        cells = bytearray(width * height)
+        case = test_drill_flow.DrillFlow()
+        e = case.make()
+        e.terrain = Terrain(width, height, bytes(cells), (24, 24))
+        e.pending = None
+        e.targets = list(targets)
+        e.index = 0
+        case.state.update(position=position, camera=(position[0] - 450, position[1] - 330))
+        return case, e
+
+    def test_after_a_detour_the_nearest_remaining_point_comes_first(self):
+        # drill-events 2026-12-06 (신기루섬 필드4): after loot and fights the sweep
+        # sent the character back and forth across the map for far sweep points.
+        position = (11 * 16 + 8, 8 * 16 + 8)
+        far = [(x, 8) for x in range(36, 60, 2)]  # the rest of the row, further along the sweep
+        near = [(10, 8), (12, 8)]
+        case, e = self.setup_open(far + near, position)
+        case.tick(e, 10)
+        self.assertIn(e.targets[0], near)
+        self.assertEqual(sorted(e.targets), sorted(far + near))
+        self.assertEqual(len(e.mouse.clicks), 1)
+        self.assertLess(math.dist(e.mouse.clicks[0], position), 48)
+
+    def test_a_drill_counts_for_every_remaining_point_on_that_spot(self):
+        case, e = self.setup_open([(4, 4), (20, 8), (21, 8), (30, 8)], (0, 0))
+        e.index = 1
+        e.mark_drilled((20 * 16 + 12, 8 * 16 + 8))
+        self.assertEqual(e.index, 3)
+        self.assertEqual(e.targets[:1], [(4, 4)])
+        self.assertEqual(set(e.targets[1:3]), {(20, 8), (21, 8)})
+        self.assertEqual(e.targets[3], (30, 8))
 
 
 if __name__ == "__main__":

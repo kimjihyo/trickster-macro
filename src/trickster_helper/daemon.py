@@ -18,6 +18,7 @@ Endpoints
 - GET  /jobs/<id>         progress / result of an inventory or travel request
 - GET  /terrain           map preview (cells base64, route targets)
 - GET  /map               minimap content: NPC dots with names, portals (game/map_info.py)
+- GET  /npcs              every map with NPCs and their names (from the maps' sign files)
 - GET  /hunt, PUT /hunt   hunting settings and the skill list
 - GET  /logs?lines=N      recent helper log lines
 - GET  /logs/archive      zip of the log folder
@@ -46,6 +47,7 @@ from trickster_helper.hunt.settings import load_settings, policy, save_settings
 from trickster_helper.input_guard import InputGuard
 from trickster_helper.inventory_job import MAX_USES
 from trickster_helper.logs import log, setup, write_status
+from trickster_helper.navigation.world import world_graph
 from trickster_helper.paths import LOG_DIR, STATUS_FILE
 from trickster_helper.win32.process import find_game
 
@@ -145,6 +147,7 @@ class Daemon:
         self.terrain_version = 0
         self.map_info = None
         self.map_version = 0
+        self.npc_maps = None
         self.lock = threading.Lock()
         self.subscribers = []
         self.guard = guard_factory(
@@ -184,6 +187,7 @@ class Daemon:
         if not connected:
             with self.lock:
                 self.map_info = None
+                self.npc_maps = None
         if message:
             self.message = message
         if changed:
@@ -221,6 +225,9 @@ class Daemon:
                 self.map_version += 1
                 self.map_info = dict(value, version=self.map_version) if value else None
             self.broadcast("map", {"version": self.map_version})
+        elif kind == "npc_maps":
+            with self.lock:
+                self.npc_maps = value
         elif kind == "hunt_catalog":
             self.broadcast("hunt", {})
 
@@ -337,6 +344,21 @@ class Daemon:
             return 404, {"error": "맵 정보를 아직 읽지 못했습니다. 맵 이동 중이면 잠시 후 다시 요청하세요."}
         return 200, info
 
+    def npcs(self):
+        if not self.connected:
+            return 409, {"error": "게임이 실행 중이 아닙니다."}
+        with self.lock:
+            found = self.npc_maps
+        if found is None:
+            return 404, {"error": "NPC 목록을 아직 읽는 중입니다. 잠시 후 다시 요청하세요."}
+        names = world_graph().names
+        return 200, {
+            "maps": [
+                dict(map=index, map_name=names.get(index), npcs=list(npcs))
+                for index, npcs in sorted(found.items())
+            ]
+        }
+
     def hunt(self):
         catalog = list(self.engine.hunter.skill_catalog)
         if not catalog and self.connected and not self.engine.running:
@@ -427,6 +449,8 @@ class Daemon:
                     return self.send_json(200 if terrain else 404, terrain or {"error": "지도 없음"})
                 if url.path == "/map":
                     return self.send_json(*daemon.current_map())
+                if url.path == "/npcs":
+                    return self.send_json(*daemon.npcs())
                 if url.path == "/hunt":
                     return self.send_json(200, daemon.hunt())
                 if url.path.startswith("/jobs/"):

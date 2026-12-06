@@ -38,6 +38,9 @@ class Terrain:
     def path(self, start, goal):
         return [start, goal]
 
+    def distances(self, start, limit=None):
+        return {}
+
 
 class Game:
     def __init__(self):

@@ -44,6 +44,7 @@
 | `GET /terrain` | 미니맵: 충돌 격자(base64), 순회 지점 |
 | `GET /map` | 지금 맵의 NPC 점(이름, 좌표)과 포탈(목적지 맵). 바뀌면 `map` 이벤트. 게임이 없으면 409, 아직 못 읽었으면 404 |
 | `POST /items/use`, `POST /items/list`, `GET /jobs/<id>` | 인벤토리 아이템 사용, 탭 목록 읽기. 202로 작업 id를 돌려주고 결과는 `/jobs`로 확인 → [mcp](mcp.md) |
+| `GET /npcs` | 맵마다 사인 파일에 있는 NPC 이름(`[{map, map_name, npcs}]`). NPC 이름 목록을 읽은 뒤 엔진이 한 번 보냄(`npc_maps` 이벤트). 게임이 없으면 409, 아직이면 404 |
 | `POST /travel` | `{map}` 또는 `{npc}`: 포탈로 걸어서 이동(MCP 전용). 202로 작업 id. 진행 중인 작업은 `/state`의 `job` → [mcp](mcp.md#이동-travel_jobpy-navigationworldpy) |
 | `GET/PUT /hunt` | 기본 공격, HP/MP 회복약 %, 몬스터 필터(`monster_filter`), 아이템 필터(`item_filter`), 자동드릴 아이템 필터(`drill_item_filter`): 직접 입력한 이름 목록, `null`이면 전부. 퀵슬롯 스킬 on/off. 저장해도 사냥을 멈추지 않음(`hunt_settings` 명령) |
 | `GET /logs`, `GET /logs/archive` | `helper.log` 끝부분, 로그 폴더 zip |

@@ -240,6 +240,9 @@ class FakeMapGame:
             raise self.fail
         return dict(map=state["map_index"], npcs=list(self.npcs), portals=[], names=len(names))
 
+    def npc_maps(self, names):
+        return {43: [names[1178]]}
+
 
 class EngineRefreshTests(unittest.TestCase):
     def engine(self):
@@ -273,6 +276,17 @@ class EngineRefreshTests(unittest.TestCase):
         engine.refresh_map_info(state, 16.0)
         self.assertEqual(self.drain(events)[0]["npcs"], [])
         self.assertEqual(engine.game.name_reads, 1)
+
+    def test_every_map_npc_list_is_sent_once_the_names_are_known(self):
+        engine, events = self.engine()
+        engine.refresh_map_info(dict(world=1, map_index=43), 10.0)
+        engine.names_thread.join(2)
+        sent = []
+        while not events.empty():
+            kind, value = events.get_nowait()
+            if kind == "npc_maps":
+                sent.append(value)
+        self.assertEqual(sent, [{43: ["파치"]}])
 
     def test_a_failed_name_scan_is_retried_later_and_a_stale_one_is_dropped(self):
         engine, events = self.engine()

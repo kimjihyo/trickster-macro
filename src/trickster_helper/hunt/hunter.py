@@ -28,6 +28,7 @@ from trickster_helper.navigation.geometry import (
     safe_point,
     sight_clear,
 )
+from trickster_helper.navigation.patrol import Patrol
 
 # Written to hunt-events.jsonl (with the player position) for bug reports.
 TRACED_EVENTS = {
@@ -136,8 +137,7 @@ class Hunter:
         self.players = []
         self.next_players = 0
         self.no_target_at = 0
-        self.patrol = []
-        self.patrol_index = 0
+        self.patrol = []  # Patrol: where to search when no monster is known
         self.defense_radius = 0
         self.defense_anchor = None
         self.defense_done = False
@@ -228,8 +228,7 @@ class Hunter:
         ]
         self.current_path = self.planner.path
         self.path_cost = self.planner.cost
-        self.patrol = self.e.terrain.route(192, state["position"])
-        self.patrol_index = 0
+        self.patrol = Patrol(self.e.terrain, self.e.terrain.route(192, state["position"]))
         self.no_target_at = 0
         names = [f"F{s['slot']} {s['name']}" for s in self.skills if s["enabled"]]
         self.e.notify(
@@ -1254,6 +1253,8 @@ class Hunter:
             self.players = e.game.other_characters(state)
             self.next_players = now + 0.25
         self.refresh_target(state, now)
+        if self.patrol and state.get("position"):
+            self.patrol.mark(state["position"], now)  # fights search the ground too
         if now < self.next_input:
             return
         if self.use_needed_potion(now):
@@ -1349,12 +1350,16 @@ class Hunter:
                         return
                 if not self.patrol:
                     return
-                if self.patrol_index >= len(self.patrol):
-                    self.patrol_index = 0
-                cell = self.patrol[self.patrol_index]
+                # Walk on to the nearest ground not searched lately; keep that goal
+                # until it is searched instead of turning back after every fight.
+                cell = self.patrol.next(state["position"], now)
+                if cell is None:
+                    return
                 point = (cell[0] * 16 + 8, cell[1] * 16 + 8)
-                if math.dist(point, state["position"]) <= 24 or not self.approach(point, state, now):
-                    self.patrol_index += 1
+                if math.dist(point, state["position"]) <= 24:
+                    self.patrol.reached(now)
+                elif not self.approach(point, state, now):
+                    self.patrol.failed(now)
                 return
         self.no_target_at = 0
         self.prefer_local_target(state, now)

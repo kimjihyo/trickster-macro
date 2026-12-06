@@ -139,9 +139,10 @@ export function HuntTab({ view, hunt, onHunt }) {
 
 // "All" switch; when off, only the names typed here count (exact match, all maps).
 // Name lists for autocomplete (tools/import_names.py), loaded on first use as separate chunks.
+// They live with the Python package because the MCP server checks filter names against them too.
 const NAME_LISTS = {
-  items: () => import("./data/items.json"),
-  monsters: () => import("./data/monsters.json"),
+  items: () => import("../../src/trickster_helper/data/items.json"),
+  monsters: () => import("../../src/trickster_helper/data/monsters.json"),
 };
 const loadedNames = {};
 

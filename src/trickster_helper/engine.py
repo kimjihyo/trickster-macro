@@ -433,6 +433,27 @@ class Engine:
             return
         self.repeat_route(start)
 
+    def mark_drilled(self, position):
+        """Remaining survey points on the spot just drilled count as visited."""
+        for i in range(self.index, len(self.targets)):
+            gx, gy = self.targets[i]
+            if math.hypot(position[0] - (gx * 16 + 8), position[1] - (gy * 16 + 8)) <= 20:
+                self.targets[self.index], self.targets[i] = self.targets[i], self.targets[self.index]
+                self.index += 1
+
+    def nearest_target(self, start, steps_limit):
+        """Index of the remaining survey point nearest on foot (sweep order breaks ties)."""
+        steps = self.terrain.distances(start, limit=steps_limit)
+        best = None
+        for i in range(self.index, len(self.targets)):
+            tile = self.targets[i]
+            n = steps.get(tile)
+            if n is None or (best is not None and n >= best[0]):
+                continue
+            if clear_of_players((tile[0] * 16 + 8, tile[1] * 16 + 8), self.players):
+                best = (n, i)
+        return best[1] if best else None
+
     def repeat_route(self, start):
         # Preserve confirmed sites across retries. A fresh pass after genuine
         # completion starts at the nearest site in the existing sweep order.
@@ -796,11 +817,7 @@ class Engine:
                     life=(self.pending.get("life"), state.get("life")),
                     retry=self.pending.get("retry"),
                 )
-                if self.index < len(self.targets):
-                    gx, gy = self.targets[self.index]
-                    px, py = state["position"]
-                    if math.hypot(px - (gx * 16 + 8), py - (gy * 16 + 8)) <= 20:
-                        self.index += 1
+                self.mark_drilled(state["position"])
                 self.drop_tracker.add(state["position"], self.pending.get("items_before", set()), now)
             self.pending = None
             self.begin_drill_pickup(now)
@@ -906,21 +923,16 @@ class Engine:
             return
         path = self.terrain.path(start, goal)
         if len(path) > 7:
-            # At a row boundary a wall can make the next survey point a long
-            # detour. Visit a nearby remaining point first without losing it.
-            best_index = self.index
-            for index in range(self.index + 1, min(self.index + 9, len(self.targets))):
-                tile = self.targets[index]
-                point = (tile[0] * 16 + 8, tile[1] * 16 + 8)
-                if math.dist((px, py), point) > 96 or not clear_of_players(point, self.players):
-                    continue
-                alternative = self.terrain.path(start, tile)
-                if alternative and len(alternative) + 2 < len(path):
-                    path = alternative
-                    best_index = index
-            if best_index != self.index:
+            # The next sweep point is a walk away (a wall at a row boundary, or
+            # loot pickup and fights moved the character): drill the remaining
+            # point nearest on foot first, without losing the other one. Before,
+            # the sweep walked back and forth across the map (drill-events
+            # 2026-12-06, 신기루섬 필드4).
+            best_index = self.nearest_target(start, len(path) - 3)
+            if best_index is not None and best_index != self.index:
                 self.targets[self.index], self.targets[best_index] = self.targets[best_index], goal
                 goal = self.targets[self.index]
+                path = self.terrain.path(start, goal)
         if not path:
             self.defer_drill_target(now, "no_path")
             return
@@ -1232,10 +1244,20 @@ class Engine:
                 self.names_retry_at = time.monotonic() + NAMES_RETRY
                 log.warning("캐릭터 이름 목록 읽기 실패: %s", exc)
                 return
+            if generation != self.names_generation:
+                return
+            self.character_names = names
+            self.map_info_at = 0
+            log.info("캐릭터 이름 %d개 읽음", len(names))
+            # Every map's NPC list (sign files), for "where is this NPC" (GET /npcs, MCP find_npc).
+            try:
+                npc_maps = self.game.npc_maps(names)
+            except (OSError, ValueError, RuntimeError, struct.error) as exc:
+                log.warning("맵별 NPC 목록 읽기 실패: %s", exc)
+                return
             if generation == self.names_generation:
-                self.character_names = names
-                self.map_info_at = 0
-                log.info("캐릭터 이름 %d개 읽음", len(names))
+                self.events.put(("npc_maps", npc_maps))
+                log.info("NPC가 있는 맵 %d개 읽음", len(npc_maps))
 
         self.names_thread = threading.Thread(target=work, name="character-names", daemon=True)
         self.names_thread.start()

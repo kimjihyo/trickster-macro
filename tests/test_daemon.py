@@ -185,6 +185,24 @@ class DaemonApiTests(unittest.TestCase):
         self.d.connected = True
         self.assertEqual(self.request("GET", "/map")[0], 404)
 
+    def test_npc_maps_are_served_with_map_names_and_cleared_on_disconnect(self):
+        self.assertEqual(self.request("GET", "/npcs")[0], 409)  # no game
+        self.d.connected = True
+        self.assertEqual(self.request("GET", "/npcs")[0], 404)  # names still loading
+        self.d.handle_event("npc_maps", {43: ["돈 주반니", "파치"], 44: ["소피아"]})
+        status, body = self.request("GET", "/npcs")
+        self.assertEqual(status, 200)
+        self.assertEqual(
+            body["maps"],
+            [
+                dict(map=43, map_name="고스트블루 타운 - 아쿠아리스", npcs=["돈 주반니", "파치"]),
+                dict(map=44, map_name="아쿠아리스 여관", npcs=["소피아"]),
+            ],
+        )
+        self.d.set_connected(False, "게임 연결이 끊어졌습니다")
+        self.d.connected = True
+        self.assertEqual(self.request("GET", "/npcs")[0], 404)
+
     def test_hunt_filters_are_saved(self):
         with (
             patch.object(d, "load_settings", return_value=d.load_settings()),

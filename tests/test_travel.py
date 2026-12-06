@@ -275,6 +275,42 @@ class TravelJobTests(unittest.TestCase):
         status = run(TravelJob(engine_for(world), "t1", graph=graph, map_query="북부"), world)
         self.assertEqual(status["state"], "done", status)
 
+    def edge_map(self, portal, position, camera=(0, 832)):
+        """A 64x100-tile map whose camera stops at the bottom edge (1600 px tall)."""
+        world = FakeWorld()
+        world.camera = camera
+        world.maps[TOWN] = dict(cells=bytes(64 * 100), size=(64, 100), portals=[(*portal, FIELD)])
+        world.position = position
+        graph = WorldGraph(
+            dict(
+                maps=GRAPH_DATA["maps"],
+                links={"1": [dict(to=2, kind="region", bounds=list(portal), layer=0)]},
+            )
+        )
+        return world, TravelJob(engine_for(world), "t1", graph=graph, map_query="북부")
+
+    def test_a_portal_at_the_bottom_right_of_a_map_is_reached(self):
+        # The camera stops at the map bottom; right of the quick slots only the
+        # menu bar covers the screen bottom, so the portal at screen y ~700 is clickable.
+        world, job = self.edge_map((880, 1510, 960, 1560), (900, 1300))
+        status = run(job, world)
+        self.assertEqual(status["state"], "done", status)
+
+    def test_the_visible_part_of_a_portal_is_chosen_over_a_nearer_hidden_part(self):
+        # Live 2026-12-06, 신기루섬 필드4: the return portal lies at the map bottom.
+        # Its left part is under the chat window; walk into the part beside it.
+        world, job = self.edge_map((200, 1500, 900, 1560), (250, 1300))
+        status = run(job, world)
+        self.assertEqual(status["state"], "done", status)
+        x, y = world.clicks[-1][1]
+        self.assertGreater(x - world.camera[0], 552)
+
+    def test_a_portal_hidden_under_the_hud_fails_with_the_reason(self):
+        world, job = self.edge_map((200, 1500, 320, 1560), (250, 1300))
+        status = run(job, world, seconds=300)
+        self.assertEqual(status["state"], "failed")
+        self.assertIn("HUD", status["reason"])
+
     def test_clicks_never_land_on_an_open_inventory(self):
         world = FakeWorld()
         world.camera = (0, -150)  # the whole town on screen, below the top HUD
@@ -291,6 +327,14 @@ class TravelClickAreaTests(unittest.TestCase):
         self.assertTrue(travel_point(840, 330, 1024, 768))  # the inn exit, refused by safe_point
         self.assertFalse(safe_point(840, 330, 1024, 768))
         for point in [(500, 60), (100, 110), (500, 700), (5, 400), (1020, 400), (900, 520)]:
+            self.assertFalse(travel_point(*point, 1024, 768), point)
+
+    def test_travel_area_follows_the_hud_pieces(self):
+        # Measured on a 1024x768 screenshot: chat window bottom-left, quick slots,
+        # menu bar along the bottom right, minimap and quest view top-right.
+        for point in [(900, 700), (720, 730), (700, 40), (300, 620)]:
+            self.assertTrue(travel_point(*point, 1024, 768), point)
+        for point in [(300, 660), (620, 700), (900, 752), (950, 100), (900, 220)]:
             self.assertFalse(travel_point(*point, 1024, 768), point)
 
     def test_mouse_move_to_uses_the_travel_area_only_when_asked(self):
