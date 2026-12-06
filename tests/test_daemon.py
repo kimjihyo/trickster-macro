@@ -90,6 +90,8 @@ class DaemonApiTests(unittest.TestCase):
                 drill_swap=dict(swaps=1),
                 pickups=2,
                 position=(1, 2),
+                map_index=4,
+                map_name="고스트블루 입구",
                 health=dict(hp=10, max_hp=20, mp=5, max_mp=9),
                 hunt_route=[dict(position=(3, 4))],
                 stop_history=[1, 2, 3],
@@ -98,6 +100,7 @@ class DaemonApiTests(unittest.TestCase):
         status, body = self.request("GET", "/state")
         self.assertEqual(status, 200)
         self.assertEqual(body["drill"]["surveyed"], 5)
+        self.assertEqual(body["map_name"], "고스트블루 입구")
         self.assertEqual(body["drill"]["life"], 395)
         self.assertEqual(body["drill"]["swaps"], 1)
         self.assertEqual(body["drill"]["spacing"], 32)

@@ -124,6 +124,7 @@ class DrillSwap:
             "drill_swap",
             stage="pick",
             id=best["id"],
+            name=best.get("name", ""),
             level=best["level"],
             life=best["life"],
             index=best["index"],
@@ -138,13 +139,11 @@ class DrillSwap:
         equipped = state.get("equipped_drill")
         if equipped and equipped != self.old and (state.get("life") or 0) > 0:
             self.swaps += 1
-            self.last = dict(id=self.target["id"], level=self.target["level"], life=state.get("life"))
-            log.info(
-                "드릴 교체 완료: id %s, 레벨 %s, 내구도 %s",
-                self.target["id"],
-                self.target["level"],
-                state["life"],
+            name = self.target.get("name") or "이름을 읽지 못한 드릴"
+            self.last = dict(
+                id=self.target["id"], name=name, level=self.target["level"], life=state.get("life")
             )
+            log.info("드릴 교체 완료: %s, 레벨 %s, 내구도 %s", name, self.target["level"], state["life"])
             self.engine.trace("drill_swap", stage="equipped", new=equipped, life=state.get("life"))
             self.begin_close(now, None)
             self.stage_close(state, inv, now)

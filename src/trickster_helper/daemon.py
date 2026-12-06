@@ -57,6 +57,7 @@ def view(report, connected, message):
         "mode": r.get("mode"),
         "message": message,
         "map": r.get("map_index"),
+        "map_name": r.get("map_name"),
         "position": r.get("position"),
         "drill": {
             "surveyed": r.get("surveyed_sites", 0),
@@ -103,7 +104,7 @@ def skill_rows(catalog, settings):
         rows.append(
             {
                 "id": p["id"],
-                "name": p.get("name", str(p["id"])),
+                "name": p.get("name") or "이름을 읽지 못한 스킬",
                 "slot": p.get("slot"),
                 "level": p.get("level", 0),
                 "role": p["role"],

@@ -7,6 +7,10 @@ KINDS = {1: "passive", 2: "attack", 3: "buff"}
 SKILL_KINDS = {2005: "heal"}
 
 
+UNKNOWN_SKILL = "이름을 읽지 못한 스킬"
+KNOWN_NAMES = {}  # skill id -> name: survives a failed read later in the session
+
+
 class SkillBook:
     def __init__(self, game):
         self.game = game
@@ -61,7 +65,7 @@ class SkillBook:
         game = self.game
         param = param or self.lookup(0x3EE0, key, 0xB0)
         if not param:
-            return {"id": key, "name": f"스킬 {key}", "description": "", "kind": "unknown", "category": 0}
+            return {"id": key, "name": UNKNOWN_SKILL, "description": "", "kind": "unknown", "category": 0}
         raw = game.read(param, 0x78)
         actual, category, name = struct.unpack_from("<III", raw)
         if actual != key:
@@ -76,6 +80,8 @@ class SkillBook:
             "metadata_source": "game_memory",
         }
         self.cache[key] = result
+        if result["name"]:
+            KNOWN_NAMES[key] = result["name"]
         return result.copy()
 
     def catalog(self, state, slots):
@@ -91,7 +97,7 @@ class SkillBook:
                 out.append(
                     {
                         "id": key,
-                        "name": f"스킬 {key}",
+                        "name": KNOWN_NAMES.get(key, UNKNOWN_SKILL),
                         "kind": "unknown",
                         "description": "읽기 검증 실패",
                         "level": 0,
