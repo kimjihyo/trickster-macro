@@ -178,6 +178,19 @@ class MapPreviewTests(unittest.TestCase):
         e.follow_map(dict(case.state), 10)
         self.assertEqual(prepared, [])
 
+    def test_terrain_read_mid_map_change_is_read_again(self):
+        # Live 2026-12-06: map 4 -> 27. The map number had switched but the
+        # grid (118x110 tiles) was still map 4's; the player at y=2664 lies
+        # outside it. The preview stayed on map 4 because the index matched.
+        case, e, prepared = self.engine()
+        e.terrain = SimpleNamespace(width=118, height=110, portals=())
+        state = dict(case.state, position=(1224, 2664))
+        e.follow_map(state, 10)
+        self.assertEqual(prepared, [(e.route_spacing, case.state["map_index"])])
+        e.terrain = SimpleNamespace(width=240, height=220, portals=())
+        e.follow_map(state, 12)  # now it fits: nothing more
+        self.assertEqual(len(prepared), 1)
+
     def test_unreadable_map_during_loading_is_retried_each_second(self):
         case, e, prepared = self.engine()
         attempts = []

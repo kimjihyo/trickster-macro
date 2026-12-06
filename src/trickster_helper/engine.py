@@ -1067,9 +1067,12 @@ class Engine:
         """While idle, re-read the map after a map change so the preview follows.
 
         Map loading makes the terrain/portal tables briefly unreadable; retry
-        once a second until they validate.
+        once a second until they validate. The map number can also switch
+        before the collision grid does, so a grid the player stands outside of
+        is read again too.
         """
-        if (state["world"], state["map_index"]) == (self.world, self.map_index) or now < self.map_retry_at:
+        same_map = (state["world"], state["map_index"]) == (self.world, self.map_index)
+        if (same_map and self.terrain_fits(state)) or now < self.map_retry_at:
             return
         self.map_retry_at = now + 1
         try:
@@ -1078,6 +1081,15 @@ class Engine:
             log.info("맵 변경 감지 · 지형 읽기 재시도 (%s)", exc)
             return
         log.info("맵 변경 감지 · 지도 미리보기 갱신 (맵 %s)", state["map_index"])
+
+    def terrain_fits(self, state):
+        """False when the player stands outside the loaded grid (stale map)."""
+        width = getattr(self.terrain, "width", None)
+        height = getattr(self.terrain, "height", None)
+        position = state.get("position")
+        if width is None or height is None or not position:
+            return True
+        return 0 <= position[0] // 16 < width and 0 <= position[1] // 16 < height
 
     def reconnect_if_closed(self):
         """Return False when the game window is gone and the run should end."""
