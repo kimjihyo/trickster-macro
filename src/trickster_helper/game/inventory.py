@@ -7,9 +7,14 @@ Measured on the analyzed client build (2026-12-06), read-only:
   closed its size and grid pointer can be stale (size off, grid garbage), so
   only the open bit is read then.
 - Window ``+0x58`` int16 (x, y, width, height) in render pixels (1024×768).
-- Window ``+0x17C`` → ``+0x10C`` = item grid (vtable 0xA3178C): ``+0x58`` rect
-  relative to the window, ``+0x1E8`` int16 (columns, rows), ``+0x1EC`` int16
-  cell size. ``+0x1FC`` → records, ``+0x204`` count, for the selected tab.
+- Item grid (vtable 0xA3178C) under the window: ``+0x58`` rect relative to
+  the window, ``+0x1E8`` int16 (columns, rows), ``+0x1EC`` int16 cell size.
+  ``+0x1FC`` → records, ``+0x204`` count, for the selected tab. Where it hangs
+  differs between sessions (live: window ``+0x17C → +0x10C`` once,
+  ``+0x110 → +0x4E4`` later, with garbage at ``+0x17C``), so it is found by
+  its vtable and the path is remembered per window.
+- Window position, size and grid shape are read, never assumed: the window
+  can sit anywhere and differ between players.
 - Record (20 bytes): item*, cell index, prev, next, cell index. Cells fill
   the grid row by row.
 - Item ``+0x24`` → param, ``+0x28`` durability (or stack count). Param ``+0x0``
@@ -26,12 +31,16 @@ GRID_VTABLE = 0xA3178C
 GEAR_VTABLE = 0x9CB56C  # drills and equipment
 USE_VTABLE = 0x9CB494  # consumables
 DRILL_CATEGORY = 6
-WINDOW_SIZE = (280, 358)
-GRID_SHAPE = (7, 8, 36)  # columns, visible rows, cell px
+GRID_SHAPE = (7, 8, 36)  # columns, visible rows, cell px measured on one client
+GRID_PATHS = ((0x110, 0x4E4), (0x17C, 0x10C))  # seen live; tried before a scan
+SCAN_BYTES = 0x600
+SCAN_OBJECTS = 400
 MAX_SLOTS = 600
+grid_paths = {}  # window address -> path that led to its grid
 
 # Relative to the window origin, measured from a capture (±3 px).
 DRILL_TAB = (130, 32)
+USE_TAB = (62, 32)
 
 
 def read_inventory(game, root):
@@ -47,15 +56,13 @@ def read_inventory(game, root):
     x, y, width, height = struct.unpack("<4h", game.read(window + 0x58, 8))
     if not flags & 1:
         return dict(open=False, rect=(x, y, width, height), grid=None, slots=[])
-    if (width, height) != WINDOW_SIZE:
-        raise RuntimeError("인벤토리 창 크기가 예상과 다릅니다.")
-    grid = game.pointer(game.pointer(window + 0x17C) + 0x10C)
-    if not grid or game.pointer(grid) != game.base + GRID_VTABLE:
+    if not (64 <= width <= 2048 and 64 <= height <= 2048):
+        raise RuntimeError("인벤토리 창 크기를 읽지 못했습니다.")
+    grid = find_grid(game, window)
+    if grid is None:
         raise RuntimeError("인벤토리 칸 구조 검증 실패")
     gx, gy = struct.unpack("<2h", game.read(grid + 0x58, 4))
-    columns, rows, cell, cell_h = struct.unpack("<4h", game.read(grid + 0x1E8, 8))
-    if (columns, rows, cell) != GRID_SHAPE or cell_h != cell:
-        raise RuntimeError("인벤토리 칸 배열이 예상과 다릅니다.")
+    columns, rows, cell, _ = grid_shape(game, grid)
     records, _, count = struct.unpack("<IIi", game.read(grid + 0x1FC, 12))
     if not 0 <= count <= MAX_SLOTS or (count and not records):
         raise RuntimeError("인벤토리 칸 목록 검증 실패")
@@ -88,6 +95,7 @@ def read_inventory(game, root):
                     else "use"
                     if vtable == USE_VTABLE
                     else "other",
+                    visible=index < columns * rows,
                 )
             )
     return dict(
@@ -98,8 +106,76 @@ def read_inventory(game, root):
     )
 
 
-def visible_index(index):
-    columns, rows, _ = GRID_SHAPE
+def grid_shape(game, grid):
+    """(columns, rows, cell, cell_h), or None when ``grid`` is not a grid."""
+    try:
+        if not grid or game.pointer(grid) != game.base + GRID_VTABLE:
+            return None
+        shape = struct.unpack("<4h", game.read(grid + 0x1E8, 8))
+    except OSError, struct.error:
+        return None
+    columns, rows, cell, cell_h = shape
+    if 1 <= columns <= 32 and 1 <= rows <= 32 and 8 <= cell <= 128 and cell_h == cell:
+        return shape
+    return None
+
+
+def follow(game, window, path):
+    address = window
+    try:
+        for offset in path:
+            address = game.pointer(address + offset)
+            if not address:
+                return None
+    except OSError:
+        return None
+    return address
+
+
+def find_grid(game, window):
+    """The item grid under ``window``: remembered path, known paths, then a scan."""
+    known = grid_paths.get(window)
+    for path in ((known,) if known else ()) + GRID_PATHS:
+        grid = follow(game, window, path)
+        if grid_shape(game, grid):
+            grid_paths[window] = path
+            return grid
+    path = scan_for_grid(game, window)
+    if path is None:
+        return None
+    grid_paths[window] = path
+    return follow(game, window, path)
+
+
+def scan_for_grid(game, window, depth=3):
+    """Breadth-first search of objects under the window for the grid vtable."""
+    image = range(game.base, game.base + 0x2000000)
+    queue, seen = [(window, ())], {window}
+    while queue and len(seen) <= SCAN_OBJECTS:
+        address, path = queue.pop(0)
+        for chunk in range(0, SCAN_BYTES, 0x40):
+            try:
+                raw = game.read(address + chunk, 0x40)
+            except OSError:
+                continue
+            for i, child in enumerate(struct.unpack("<16I", raw)):
+                if child < 0x10000 or child & 3 or child in seen:
+                    continue
+                here = path + (chunk + i * 4,)
+                if grid_shape(game, child):
+                    return here
+                try:
+                    vtable = game.pointer(child)
+                except OSError:
+                    continue
+                if vtable in image and len(here) < depth:
+                    seen.add(child)
+                    queue.append((child, here))
+    return None
+
+
+def visible_index(index, shape=GRID_SHAPE):
+    columns, rows = shape[:2]
     return 0 <= index < columns * rows
 
 
@@ -117,5 +193,9 @@ def tab_point(inventory, tab=DRILL_TAB):
 
 def best_drill(slots):
     """Highest item level with durability left, then most durability."""
-    usable = [s for s in slots if s["kind"] == "drill" and s["life"] > 0 and visible_index(s["index"])]
+    usable = [
+        s
+        for s in slots
+        if s["kind"] == "drill" and s["life"] > 0 and s.get("visible", visible_index(s["index"]))
+    ]
     return max(usable, key=lambda s: (s["level"], s["life"], -s["index"]), default=None)
