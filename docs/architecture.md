@@ -30,7 +30,7 @@
 `Game.state()`가 매 루프 새 dict를 돌려줍니다. 주요 키는 `position`, `camera`, `render`, `phase`(드릴 phase), `actor_phase`(캐릭터 동작), `drill_mode`, `life`, `crazy_*`, `gauge_visible`입니다. 각 키의 의미는 [game-memory](game-memory.md), 사용하는 곳은 [drill](drill.md)을 보세요.
 
 ## 데몬과 클라이언트
-- **데몬** (`daemon.py`, 관리자 권한, 창 없음): `python -m trickster_helper` 또는 `scripts/helper.pyw`. 릴리스에서는 `TricksterDaemon.exe`입니다. 시작하면 `%LOCALAPPDATA%\TricksterHelper\daemon.json`에 `{port, token, pid}`를 씁니다(기본 포트 47615, 쓰고 있으면 아무 포트). `/health` 말고는 모든 요청에 `X-Token`이 필요합니다. 한 번에 하나만 실행됩니다(뮤텍스). 클라이언트 창을 닫으면 클라이언트가 `POST /command {"cmd":"shutdown"}`을 보내 데몬도 끝납니다(실행 중이던 매크로도 멈춤). 클라이언트만 비정상 종료되면 데몬은 남고, 다음 클라이언트가 다시 붙습니다.
+- **데몬** (`daemon.py`, 관리자 권한, 창 없음): `python -m trickster_helper` 또는 `scripts/helper.pyw`. 릴리스에서는 `TricksterDaemon.exe`입니다. 시작하면 `%LOCALAPPDATA%\TricksterHelper\daemon.json`에 `{port, token, pid}`를 씁니다(기본 포트 47615, 쓰고 있으면 아무 포트). `/health` 말고는 모든 요청에 `X-Token`이 필요합니다. 한 번에 하나만 실행됩니다(뮤텍스). 연결 중이면 화면 전체 로딩 스피너, 연결할 수 없으면 하단 모달(닫기 / 다시 시작)만 보이고 메인 화면에는 데몬 배너가 없습니다. 클라이언트 창을 닫으면 클라이언트가 `POST /command {"cmd":"shutdown"}`을 보내 데몬도 끝납니다(실행 중이던 매크로도 멈춤). 클라이언트만 비정상 종료되면 데몬은 남고, 다음 클라이언트가 다시 붙습니다.
 - **클라이언트** (`client/`, Electron + React + Vite): 토스 앱 다크 테마, 375×812 창. 제목 줄에 현재 버전이 있고, 새 버전이 있으면 탭 위에 업데이트 배너(새 버전 번호, 업데이트하기)가 뜹니다 → [release](release.md). 탭은 자동드릴 · 자동사냥 · 미니맵 · 로그이고, 탭마다 하단 고정 버튼이 하나 있습니다(시작/정지, 시작/정지, 미니맵 갱신, 로그 다운로드).
   - `electron/main.cjs`: 토큰을 들고 API와 SSE를 대신 호출해 렌더러로 넘깁니다(렌더러는 토큰을 모름). 데몬이 없으면 `Start-Process -Verb RunAs`로 띄웁니다. UAC는 한 번만 뜹니다. 개발 중에는 `pythonw.exe scripts/helper.pyw`를 쓰고(`TRICKSTER_PYTHON`으로 바꿀 수 있음), 패키지에서는 `resources/TricksterDaemon.exe`를 씁니다.
   - `src/App.jsx`(탭, 버튼, 연결 상태), `src/tabs.jsx`(탭 내용), `src/ui.jsx`(카드, 행, 스위치, 스테퍼), `src/styles.css`(색과 치수)

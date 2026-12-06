@@ -20,6 +20,7 @@ export default function App() {
   const [toast, setToast] = useState(null);
   const [version, setVersion] = useState("");
   const [update, setUpdate] = useState({ state: "idle" });
+  const [slowConnect, setSlowConnect] = useState(false);
   const toastTimer = useRef(null);
   const terrainVersion = useRef(0);
 
@@ -99,6 +100,14 @@ export default function App() {
     [notify, loadHunt],
   );
 
+  // Show the connecting sheet only when it takes a moment (no flicker).
+  useEffect(() => {
+    setSlowConnect(false);
+    if (connection !== "connecting") return undefined;
+    const timer = setTimeout(() => setSlowConnect(true), 600);
+    return () => clearTimeout(timer);
+  }, [connection]);
+
   const daemonUp = connection === "connected";
   const gameUp = daemonUp && view?.connected;
   const runningHere = (mode) => view?.running && view?.mode === mode;
@@ -176,13 +185,6 @@ export default function App() {
         ))}
       </nav>
 
-      {connection === "connecting" && (
-        <div className="banner">
-          <span className="dot" />
-          매크로 데몬 연결 중
-        </div>
-      )}
-
       <main className="content">
         {tab === "drill" && <DrillTab view={view} onSpacing={(v) => command("prepare", v)} onDefense={(v) => command("defense", v)} />}
         {tab === "hunt" && <HuntTab view={view} hunt={hunt} onHunt={saveHunt} />}
@@ -191,6 +193,12 @@ export default function App() {
       </main>
 
       {toast && <div className="toast">{toast}</div>}
+
+      {connection === "connecting" && slowConnect && (
+        <div className="loader" role="progressbar" aria-label="매크로 데몬 연결 중">
+          <i className="spinner" aria-hidden="true" />
+        </div>
+      )}
 
       {connection === "offline" && (
         <div className="scrim" role="dialog" aria-modal="true" aria-labelledby="offline-title">

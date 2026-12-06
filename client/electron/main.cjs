@@ -72,7 +72,8 @@ function launchDaemon() {
 async function connect({ allowLaunch }) {
   // Dev aid: TRICKSTER_FAKE_OFFLINE=1 shows the offline sheet without a daemon.
   if (!app.isPackaged && process.env.TRICKSTER_FAKE_OFFLINE) {
-    setStatus("offline");
+    // TRICKSTER_FAKE_OFFLINE=connecting holds the loader instead.
+    setStatus(process.env.TRICKSTER_FAKE_OFFLINE === "connecting" ? "connecting" : "offline");
     return false;
   }
   setStatus("connecting");
